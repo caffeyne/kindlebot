@@ -132,6 +132,8 @@ body.story-mode #title #legend, body.story-mode .mode-buttons { display: none; }
 #count { white-space: pre-line; }
 .panel-head { padding: 12px 14px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .panel-title { font-weight: 600; }
+#panel-toggle { display: block; width: 100%; padding: 0; border: none; background: none; text-align: left; cursor: default; }
+.toggle-mark { display: none; }
 #search {
   width: 100%; margin-top: 8px; padding: 6px 10px;
   font: inherit; font-size: 13px; color: inherit;
@@ -226,17 +228,63 @@ body.story-mode #title #legend, body.story-mode .mode-buttons { display: none; }
 .tip-year { font-size: 11px; color: #9fb0c3; }
 
 /* ── スマホなど幅の狭い画面 ── */
+/* --tl = 下の年代バーの高さ（JSで測って入れる）。地球儀はその上の空間に収める */
 @media (max-width: 760px) {
-  #story { top: auto; left: 10px; right: 10px; bottom: 190px; width: auto; max-height: 48vh; padding: 14px; }
-  #story-year { font-size: 20px; margin-top: 8px; }
-  #story h2 { font-size: 18px; }
-  #story p { font-size: 15px; }
-  #panel { top: auto; bottom: 190px; left: 10px; right: 10px; width: auto; height: 30vh; }
-  #detail { bottom: calc(190px + 30vh + 10px); left: 10px; }
-  #title h1 { font-size: 18px; }
+  #globe { bottom: var(--tl, 120px); }
+  /* 上: タイトルとモードボタンを小さく1行に */
+  #title { top: 8px; left: 0; right: 0; padding: 0 10px; }
+  #title h1 { font-size: 16px; margin-bottom: 4px; }
+  #title h1 .muted { font-size: 11px; }
+  #legend { display: none; }
+  .mode-buttons { margin-top: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .mode-buttons::-webkit-scrollbar { display: none; }
+  .mode-buttons button { flex: none; white-space: nowrap; font-size: 13px; padding: 5px 11px; }
+
+  /* 下: 年代バーをコンパクトに */
+  #timeline { padding: 6px 10px 8px; }
+  .year-row { gap: 6px 10px; }
+  #play { width: 34px; height: 34px; font-size: 14px; }
+  .year-display { min-width: 0; }
+  #year-label { font-size: 22px; }
+  #century-label { font-size: 11px; margin-left: 4px; }
+  .controls { margin-left: 0; gap: 4px; font-size: 12px; width: 100%; }
+  .controls button { padding: 3px 7px; }
   .controls button[data-step="-100"], .controls button[data-step="100"] { display: none; }
-  #year-label { font-size: 24px; }
-  #timeline { padding: 8px 12px 10px; }
+  .controls label[for], .controls label:last-child { display: none; } /* 速さはスマホでは省略 */
+  .controls select { padding: 3px 4px; }
+  #year { margin: 6px 0 0; }
+  #ticks { font-size: 10px; height: 14px; }
+
+  /* 一覧: 普段は見出しだけの細い帯。押すと下から開く */
+  #panel {
+    top: auto; left: 8px; right: 8px; bottom: calc(var(--tl, 120px) + 8px);
+    width: auto; height: auto; max-height: 55vh;
+  }
+  .panel-head { padding: 8px 12px; border-bottom: none; }
+  #panel-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .toggle-mark { display: inline; margin-left: auto; color: #9fb0c3; }
+  .toggle-mark::after { content: '一覧を開く ▲'; font-size: 12px; }
+  #panel.open .toggle-mark::after { content: '閉じる ▼'; }
+  #count { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #panel:not(.open) #search, #panel:not(.open) #list, #panel:not(.open) #person-exit { display: none; }
+  #panel.open { height: 55vh; }
+  #panel.open .panel-head { border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+
+  /* 詳細・ストーリー・パターン: 年代バーのすぐ上に出す下からのシート */
+  #detail, #story, #pattern {
+    top: auto; left: 8px; right: 8px; bottom: calc(var(--tl, 120px) + 8px);
+    width: auto; max-height: 42vh; padding: 12px 14px;
+  }
+  #detail:not([hidden]) ~ #timeline { z-index: 1; }
+  body:has(#detail:not([hidden])) #panel { display: none; }
+  #story-year { font-size: 18px; margin-top: 6px; }
+  #story h2, #pattern-title { font-size: 17px; }
+  #story p, #pattern p { font-size: 14px; }
+  #story-dots { margin: 8px 0 2px; }
+  .story-nav { margin-top: 8px; }
+
+  /* 選択肢の画面・今日の問い */
+  .picker-box { max-height: calc(100vh - 40px); }
 }
 
 /* ── パターン ── */
@@ -276,6 +324,6 @@ body.pattern-mode #title #legend, body.pattern-mode .mode-buttons { display: non
 .daily-q { margin: 14px 0; padding: 10px 14px; border-radius: 10px; background: rgba(255, 202, 40, 0.1); border: 1px solid rgba(255, 202, 40, 0.35); }
 .daily-q p { margin: 4px 0 0; font-weight: 600; color: #fff3c4; }
 #daily-go { width: 100%; padding: 10px; font-weight: 600; }
-@media (max-width: 700px) {
-  #pattern { top: auto; left: 10px; right: 10px; bottom: 190px; width: auto; max-height: 50vh; padding: 14px; }
+@media (max-width: 760px) {
+  #pattern { top: auto; left: 8px; right: 8px; bottom: calc(var(--tl, 120px) + 8px); width: auto; max-height: 42vh; padding: 12px 14px; }
 }

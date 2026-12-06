@@ -6,7 +6,8 @@ import { PATTERNS } from './patterns.js';
 
 const MIN_YEAR = -3200;
 const MAX_YEAR = 2026;
-const MAX_LABELS = 40; // 地球儀上に名前を出す最大数（重要度の高いものから、重ならないものだけ）
+const isNarrow = () => window.innerWidth <= 760;
+const MAX_LABELS = isNarrow() ? 14 : 40; // 地球儀上に名前を出す最大数（重要度の高いものから、重ならないものだけ）
 const MAX_LIST = 300; // 一覧に出す最大数
 
 // ── 状態 ──
@@ -156,10 +157,23 @@ const globe = new Globe(globeEl)
   .ringPropagationSpeed(2)
   .ringRepeatPeriod(900);
 
-globe.pointOfView({ lat: 35, lng: 100, altitude: 2.2 });
+// 縦長の画面では、地球儀が横にはみ出さないように少し遠くから見る
+function zoomK() {
+  const h = window.innerHeight - (isNarrow() ? timelineH() : 0);
+  return Math.max(1, Math.min(1.8, (h / window.innerWidth) * 0.75));
+}
+// スマホで下からのシートが出ているときは、目的地がシートに隠れないよう視点を少し南にずらす
+// （目的地が画面の上寄りに来る）
+function sheetLat(lat) { return isNarrow() ? Math.max(-85, lat - 22) : lat; }
+function timelineH() { return document.getElementById('timeline').offsetHeight; }
 
+globe.pointOfView({ lat: 35, lng: 100, altitude: 2.2 * zoomK() });
+
+// スマホでは、下の年代バーに隠れないよう地球儀をその上の空間に収める
 function resize() {
-  globe.width(window.innerWidth).height(window.innerHeight);
+  const tl = timelineH();
+  document.documentElement.style.setProperty('--tl', `${tl}px`);
+  globe.width(window.innerWidth).height(window.innerHeight - (isNarrow() ? tl : 0));
 }
 window.addEventListener('resize', resize);
 resize();
@@ -529,9 +543,10 @@ function select(e, { fly }) {
     renderDetailExtra(e);
     detailEl.hidden = false;
     detailEl.scrollTop = 0;
+    panelEl.classList.remove('open');
     if (fly) {
-      const alt = Math.min(globe.pointOfView().altitude, 1.8);
-      globe.pointOfView({ lat: e.lat, lng: e.lng, altitude: alt }, 1000);
+      const alt = Math.min(globe.pointOfView().altitude, 1.8 * zoomK());
+      globe.pointOfView({ lat: sheetLat(e.lat), lng: e.lng, altitude: alt }, 1000);
     }
   } else {
     detailEl.hidden = true;
@@ -742,7 +757,7 @@ function enterPerson(p) {
       p.ev.reduce((s2, e) => s2 + Math.sin(toRad(e.lng)), 0),
       p.ev.reduce((s2, e) => s2 + Math.cos(toRad(e.lng)), 0),
     ) * 180 / Math.PI;
-    globe.pointOfView({ lat, lng, altitude: 1.8 }, 1000);
+    globe.pointOfView({ lat, lng, altitude: 1.8 * zoomK() }, 1000);
   }
 }
 function exitPerson() {
@@ -807,7 +822,7 @@ function showStep() {
   detailEl.hidden = true;
   state.year = step.year;
   update();
-  globe.pointOfView({ lat: step.lat, lng: step.lng, altitude: step.alt ?? st.alt ?? 1.6 }, 1500);
+  globe.pointOfView({ lat: sheetLat(step.lat), lng: step.lng, altitude: (step.alt ?? st.alt ?? 1.6) * zoomK() }, 1500);
 }
 function exitStory() {
   state.story = null;
@@ -911,7 +926,7 @@ function showCase(k) {
   const c = pt.cases[k];
   state.year = c.year;
   update();
-  globe.pointOfView({ lat: c.lat, lng: c.lng, altitude: 2.0 }, 1500);
+  globe.pointOfView({ lat: sheetLat(c.lat), lng: c.lng, altitude: 2.0 * zoomK() }, 1500);
 }
 function exitPattern() {
   state.pattern = null;
@@ -968,6 +983,13 @@ document.getElementById('daily-close').addEventListener('click', () => { dailyEl
 // その日はじめて開いたときだけ自動で出す
 if (store.get('hg-daily-last') !== todayKey()) openDaily();
 else touchStreak();
+
+// ── スマホ: 一覧は普段たたんでおき、見出しを押すと開く ──
+const panelEl = document.getElementById('panel');
+document.getElementById('panel-toggle').addEventListener('click', () => {
+  panelEl.classList.toggle('open');
+});
+searchInput.addEventListener('focus', () => panelEl.classList.add('open'));
 
 // ── 読み込み ──
 async function init() {
