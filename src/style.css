@@ -30,6 +30,7 @@ select option { background: #1a2230; }
   position: fixed; top: 16px; left: 20px;
   pointer-events: none;
 }
+#title h1 .muted { font-size: 13px; font-weight: 400; letter-spacing: 0; }
 #title h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: 0.05em; text-shadow: 0 1px 6px #000; }
 #legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; pointer-events: auto; }
 .legend-item { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
@@ -48,6 +49,12 @@ select option { background: #1a2230; }
 }
 .panel-head { padding: 12px 14px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .panel-title { font-weight: 600; }
+#search {
+  width: 100%; margin-top: 8px; padding: 6px 10px;
+  font: inherit; font-size: 13px; color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 6px;
+}
 #list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; }
 #list li {
   display: flex; gap: 10px; align-items: flex-start;
@@ -70,6 +77,7 @@ select option { background: #1a2230; }
 }
 #detail h2 { margin: 4px 0 8px; font-size: 18px; }
 #detail p { margin: 0; line-height: 1.7; font-size: 14px; }
+#detail-wiki { display: inline-block; margin-top: 10px; font-size: 13px; color: #7ec8ff; }
 #detail-close { position: absolute; top: 8px; right: 8px; padding: 0 8px; }
 
 /* ── 年代バー ── */
@@ -91,30 +99,27 @@ select option { background: #1a2230; }
 #ticks { position: relative; height: 16px; font-size: 11px; color: #9fb0c3; }
 #ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 
-/* ── 地球儀上のマーカー ── */
+/* ── 地球儀上のラベル ── */
 .marker-anchor { width: 0; height: 0; position: relative; pointer-events: none; }
 .marker {
-  position: absolute; left: 0; top: 0;
-  display: flex; align-items: center; gap: 4px;
-  transform: translate(-6px, -50%);
-  cursor: pointer;
-  pointer-events: auto;
-  transition: opacity 0.25s;
-  white-space: nowrap;
-}
-.marker .dot { width: 12px; height: 12px; border: 2px solid rgba(255, 255, 255, 0.85); box-shadow: 0 0 8px currentColor; }
-.marker .label {
+  position: absolute; left: 6px; top: 0;
+  transform: translateY(-50%);
   font-size: 12px;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-left: 3px solid;
+  border-radius: 3px;
   background: rgba(0, 0, 0, 0.6);
   text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
 }
-.marker.selected { transform: translate(-8px, -50%); }
-.marker.selected .dot { width: 16px; height: 16px; }
-.marker.selected .label { background: rgba(255, 202, 40, 0.85); color: #111; text-shadow: none; font-weight: 600; }
-.marker.occluded { visibility: hidden; }
-.marker:hover { z-index: 10; }
+.marker:hover { z-index: 10; background: rgba(0, 0, 0, 0.85); }
+.marker.selected { background: rgba(255, 202, 40, 0.9); color: #111; text-shadow: none; font-weight: 600; opacity: 1 !important; }
+
+/* 点にカーソルを合わせたときの吹き出し */
+.tip { font-family: inherit; font-size: 13px; padding: 2px 4px; }
+.tip-year { font-size: 11px; color: #9fb0c3; }
 
 /* ── スマホなど幅の狭い画面 ── */
 @media (max-width: 760px) {
