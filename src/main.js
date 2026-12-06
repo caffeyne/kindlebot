@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import Globe from 'globe.gl';
+import { FlatMap } from './flatmap.js';
 import { EVENTS as CURATED, CATEGORIES } from './events.js';
 import { STORIES } from './stories.js';
 import { FAMOUS_PEOPLE } from './people.js';
@@ -112,52 +113,75 @@ function activeEvents() {
   );
 }
 
-// ── 地球儀 ──
-const globeEl = document.getElementById('globe');
-const globe = new Globe(globeEl)
-  .globeImageUrl(`${import.meta.env.BASE_URL}img/earth-blue-marble.jpg`)
-  .bumpImageUrl(`${import.meta.env.BASE_URL}img/earth-topology.png`)
-  .backgroundImageUrl(`${import.meta.env.BASE_URL}img/night-sky.png`)
-  .showAtmosphere(true)
-  .atmosphereColor('#7ec8ff')
-  .atmosphereAltitude(0.18)
-  // 点（WebGLで描くので数千件でも軽い）
-  .pointLat('lat')
-  .pointLng('lng')
-  .pointAltitude(0.004)
-  .pointRadius((e) => (state.selected === e ? 0.6 : (related.has(e) ? 0.4 : 0.14 + 0.3 * Math.min(1, Math.log10(e.imp) / Math.log10(300)))))
-  .pointColor((e) => {
+// ── 地球儀・地図 ──
+// 点・ラベル・波紋の見た目は、地球儀と平らな地図で共通
+const look = {
+  pointRadius: (e) => (state.selected === e ? 0.6 : (related.has(e) ? 0.4 : 0.14 + 0.3 * Math.min(1, Math.log10(e.imp) / Math.log10(300)))),
+  pointColor: (e) => {
     if (state.selected === e) return '#ffffff';
     if (related.has(e) || state.person) return CATEGORIES[e.cat].color;
     const d = yearDistance(e, state.year);
     const dim = state.story || state.pattern ? 0.35 : 1; // ストーリー・パターン中は背景の出来事を薄くする
     return hexToRgba(CATEGORIES[e.cat].color, dim * (1 - 0.7 * (d / Math.max(1, state.window))));
-  })
-  .pointResolution(8)
-  .pointsTransitionDuration(0)
-  .pointLabel((e) => `<div class="tip"><div class="tip-year">${escapeHtml(formatEventYear(e))}</div>${escapeHtml(e.title)}</div>`)
-  .onPointClick((e) => select(e, { fly: false }))
-  // 名前ラベル（HTML）
-  .htmlLat('lat')
-  .htmlLng('lng')
-  .htmlAltitude(0.01)
-  .htmlTransitionDuration(0)
-  .htmlElement((d) => (d.num != null ? numMarkerFor(d) : d.g ? countryMarkerFor(d) : markerFor(d)))
-  // つながりの線
-  .arcColor('color')
-  .arcStroke(0.5)
-  .arcDashLength(0.5)
-  .arcDashGap(0.15)
-  .arcDashAnimateTime(2500)
-  .arcsTransitionDuration(0)
-  .arcLabel('label')
-  // 選んだ出来事の波紋
-  .ringLat('lat')
-  .ringLng('lng')
-  .ringColor(() => (t) => `rgba(255, 202, 40, ${1 - t})`)
-  .ringMaxRadius(4)
-  .ringPropagationSpeed(2)
-  .ringRepeatPeriod(900);
+  },
+  pointLabel: (e) => `<div class="tip"><div class="tip-year">${escapeHtml(formatEventYear(e))}</div>${escapeHtml(e.title)}</div>`,
+  onPointClick: (e) => select(e, { fly: false }),
+  htmlElement: (d) => (d.num != null ? numMarkerFor(d) : d.g ? countryMarkerFor(d) : markerFor(d)),
+  ringColor: () => (t) => `rgba(255, 202, 40, ${1 - t})`,
+};
+
+// 平らな地図（最初はこちら）
+const flatEl = document.getElementById('flatmap');
+const flat = new FlatMap(flatEl, { ...look, imageUrl: `${import.meta.env.BASE_URL}img/earth-blue-marble.jpg` });
+
+// 地球儀（重いので、使うときに初めて作る）
+const globeEl = document.getElementById('globe');
+let globe = null;
+function makeGlobe() {
+  globe = new Globe(globeEl)
+    .globeImageUrl(`${import.meta.env.BASE_URL}img/earth-blue-marble.jpg`)
+    .bumpImageUrl(`${import.meta.env.BASE_URL}img/earth-topology.png`)
+    .backgroundImageUrl(`${import.meta.env.BASE_URL}img/night-sky.png`)
+    .showAtmosphere(true)
+    .atmosphereColor('#7ec8ff')
+    .atmosphereAltitude(0.18)
+    // 点（WebGLで描くので数千件でも軽い）
+    .pointLat('lat')
+    .pointLng('lng')
+    .pointAltitude(0.004)
+    .pointRadius(look.pointRadius)
+    .pointColor(look.pointColor)
+    .pointResolution(8)
+    .pointsTransitionDuration(0)
+    .pointLabel(look.pointLabel)
+    .onPointClick(look.onPointClick)
+    // 名前ラベル（HTML）
+    .htmlLat('lat')
+    .htmlLng('lng')
+    .htmlAltitude(0.01)
+    .htmlTransitionDuration(0)
+    .htmlElement(look.htmlElement)
+    // つながりの線
+    .arcColor('color')
+    .arcStroke(0.5)
+    .arcDashLength(0.5)
+    .arcDashGap(0.15)
+    .arcDashAnimateTime(2500)
+    .arcsTransitionDuration(0)
+    .arcLabel('label')
+    // 選んだ出来事の波紋
+    .ringLat('lat')
+    .ringLng('lng')
+    .ringColor(look.ringColor)
+    .ringMaxRadius(4)
+    .ringPropagationSpeed(2)
+    .ringRepeatPeriod(900);
+  globe.onGlobeReady(attachBorderMesh);
+  globe.controls().addEventListener('change', onViewChange);
+  return globe;
+}
+// いま表示しているほう（地図 or 地球儀）
+let view = flat;
 
 // ── 国境 ──
 function hslFor(key, alpha) {
@@ -181,7 +205,7 @@ const borderMesh = new THREE.Mesh(
 );
 // 地球本体と同じ向き・大きさにそろえる（地球が用意できてから）
 function attachBorderMesh() {
-  if (borderMesh.parent) return;
+  if (!globe || borderMesh.parent) return;
   let earth = null;
   globe.scene().traverse((o) => { if (!earth && o.isMesh && o.material === globe.globeMaterial()) earth = o; });
   if (!earth) return;
@@ -189,7 +213,6 @@ function attachBorderMesh() {
   borderMesh.scale.setScalar(1.002);
   earth.add(borderMesh);
 }
-globe.onGlobeReady(attachBorderMesh);
 function drawBorders(feats) {
   const W = borderCanvas.width;
   const H = borderCanvas.height;
@@ -221,6 +244,7 @@ function drawBorders(feats) {
     ctx.stroke();
   }
   attachBorderMesh();
+  flat.setBorders(feats, (f) => hslFor(f.k, 0.2));
   borderTexture.needsUpdate = true;
   borderMesh.visible = feats.length > 0;
 }
@@ -256,8 +280,8 @@ borderTip.hidden = true;
 document.body.appendChild(borderTip);
 function showBorderTip(clientX, clientY) {
   if (!borders.on || !borders.feats.length) { borderTip.hidden = true; return; }
-  const rect = globeEl.getBoundingClientRect();
-  const c = globe.toGlobeCoords(clientX - rect.left, clientY - rect.top);
+  const rect = (view === flat ? flatEl : globeEl).getBoundingClientRect();
+  const c = view.toGlobeCoords(clientX - rect.left, clientY - rect.top);
   const f = c && borderAt(c.lat, c.lng);
   if (!f) { borderTip.hidden = true; return; }
   borderTip.innerHTML = `<b>${escapeHtml(f.n)}</b>${f.s ? `<div class="tip-year">${escapeHtml(f.s)}の支配下</div>` : ''}<div class="tip-year">${escapeHtml(bordersNote())}</div>`;
@@ -266,17 +290,18 @@ function showBorderTip(clientX, clientY) {
   borderTip.hidden = false;
 }
 let tipTimer = null;
-globeEl.addEventListener('pointermove', (ev) => {
+let downAt = null;
+for (const mapEl of [globeEl, flatEl]) {
+mapEl.addEventListener('pointermove', (ev) => {
   if (ev.pointerType !== 'mouse' || ev.buttons) { borderTip.hidden = true; return; }
-  if (ev.target.closest('.marker, .step-marker')) { borderTip.hidden = true; return; }
+  if (ev.target.closest('.marker, .step-marker') || (view === flat && flat.hover)) { borderTip.hidden = true; return; }
   clearTimeout(tipTimer);
   tipTimer = setTimeout(() => showBorderTip(ev.clientX, ev.clientY), 60);
 });
-globeEl.addEventListener('pointerleave', () => { clearTimeout(tipTimer); borderTip.hidden = true; });
+mapEl.addEventListener('pointerleave', () => { clearTimeout(tipTimer); borderTip.hidden = true; });
 // スマホ: 軽くタップしたら国名を数秒出す
-let downAt = null;
-globeEl.addEventListener('pointerdown', (ev) => { downAt = { x: ev.clientX, y: ev.clientY, t: Date.now() }; });
-globeEl.addEventListener('pointerup', (ev) => {
+mapEl.addEventListener('pointerdown', (ev) => { downAt = { x: ev.clientX, y: ev.clientY, t: Date.now() }; });
+mapEl.addEventListener('pointerup', (ev) => {
   if (ev.pointerType === 'mouse' || !downAt) return;
   if (Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) < 8 && Date.now() - downAt.t < 400) {
     showBorderTip(ev.clientX, ev.clientY);
@@ -284,6 +309,7 @@ globeEl.addEventListener('pointerup', (ev) => {
     tipTimer = setTimeout(() => { borderTip.hidden = true; }, 2500);
   }
 });
+}
 function bordersNote() {
   return borders.mapYear == null ? '' : `国境：${formatYear(borders.mapYear)}ごろの地図（おおよそ）`;
 }
@@ -380,13 +406,13 @@ function zoomK() {
 function sheetLat(lat) { return isNarrow() ? Math.max(-85, lat - 22) : lat; }
 function timelineH() { return document.getElementById('timeline').offsetHeight; }
 
-globe.pointOfView({ lat: 35, lng: 100, altitude: 2.2 * zoomK() });
+view.pointOfView({ lat: 35, lng: 100, altitude: 2.2 * zoomK() });
 
 // スマホでは、下の年代バーに隠れないよう地球儀をその上の空間に収める
 function resize() {
   const tl = timelineH();
   document.documentElement.style.setProperty('--tl', `${tl}px`);
-  globe.width(window.innerWidth).height(window.innerHeight - (isNarrow() ? tl : 0));
+  view.width(window.innerWidth).height(window.innerHeight - (isNarrow() ? tl : 0));
 }
 window.addEventListener('resize', resize);
 resize();
@@ -445,7 +471,8 @@ function angularDistance(lat1, lng1, lat2, lng2) {
   return 2 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 function inViewFilter() {
-  const pov = globe.pointOfView();
+  if (view === flat) return flat.inViewFilter();
+  const pov = view.pointOfView();
   // カメラの高さ（地球半径に対する比）から、見えている範囲（地平線までの角度）を計算
   const horizon = Math.acos(1 / (1 + pov.altitude)) * 0.95;
   return (e) => angularDistance(pov.lat, pov.lng, e.lat, e.lng) < horizon;
@@ -481,7 +508,7 @@ function updatePoints() {
   const base = active.filter((e) => e !== state.selected && !related.has(e));
   const pts = [...base, ...related.keys()];
   if (state.selected) pts.push(state.selected);
-  globe.pointsData(pts);
+  view.pointsData(pts);
 
   // 線: 人物モードでは年代順に結ぶ。通常は選んだ出来事からつながっている出来事へ
   let arcs = [];
@@ -512,13 +539,13 @@ function updatePoints() {
       label: `${t.label}: ${escapeHtml(o.title)}`,
     }));
   }
-  globe.arcsData(arcs);
+  view.arcsData(arcs);
 
   const rings = [];
   if (state.selected) rings.push(state.selected);
   if (state.story) rings.push(state.story.s.steps[state.story.i]);
   if (state.pattern) rings.push(state.pattern.p.cases[state.pattern.i]);
-  globe.ringsData(rings);
+  view.ringsData(rings);
 }
 
 // 見えている側の出来事（ラベルと一覧）を更新
@@ -529,7 +556,7 @@ function updateView() {
   if (state.story && !state.selected) {
     // ストーリー中は、ここまでのステップの印だけを出す（ほかのラベルは出さない）
     const { s: st, i } = state.story;
-    globe.htmlElementsData(st.steps.slice(0, i + 1).map((step, k) => ({
+    view.htmlElementsData(st.steps.slice(0, i + 1).map((step, k) => ({
       key: `story-${st.id}-${k}`, num: k + 1, title: step.title, current: k === i, lat: step.lat, lng: step.lng,
       onClick: () => { state.story.i = k; showStep(); },
     })));
@@ -537,7 +564,7 @@ function updateView() {
   }
   if (state.pattern && !state.selected) {
     const { p: pt, i } = state.pattern;
-    globe.htmlElementsData(pt.cases.map((c, k) => ({
+    view.htmlElementsData(pt.cases.map((c, k) => ({
       key: `pattern-${pt.id}-${k}`, num: k + 1, title: `${formatYear(c.year)} ${c.title}`, current: k === i, lat: c.lat, lng: c.lng,
       onClick: () => showCase(k),
     })));
@@ -555,7 +582,7 @@ function updateView() {
   for (const e of candidates) {
     if (labeled.length >= MAX_LABELS) break;
     if (labeled.includes(e) || !inView(e)) continue;
-    const { x, y } = globe.getScreenCoords(e.lat, e.lng, 0.01);
+    const { x, y } = view.getScreenCoords(e.lat, e.lng, 0.01);
     const box = { x1: x, x2: x + 18 + e.title.length * 12, y1: y - 11, y2: y + 11 };
     if (boxes.some((b) => box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1)) continue;
     boxes.push(box);
@@ -568,7 +595,7 @@ function updateView() {
     for (const f of borders.feats) {
       if (countries.length >= maxC || f.area < 2) break;
       if (!inView(f) || /^[A-Za-z]/.test(f.n) && f.area < 60) continue; // 訳のない小さな地域は省く
-      const { x, y } = globe.getScreenCoords(f.lat, f.lng, 0.01);
+      const { x, y } = view.getScreenCoords(f.lat, f.lng, 0.01);
       const w = f.n.length * 12 + 8;
       const box = { x1: x - w / 2, x2: x + w / 2, y1: y - 10, y2: y + 10 };
       if (boxes.some((b) => box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1)) continue;
@@ -576,7 +603,7 @@ function updateView() {
       countries.push(f);
     }
   }
-  globe.htmlElementsData([...labeled, ...countries]);
+  view.htmlElementsData([...labeled, ...countries]);
   for (const e of labeled) {
     const el = markerFor(e).firstChild;
     el.classList.toggle('selected', state.selected === e);
@@ -594,7 +621,7 @@ function updateView() {
   }
   visible.sort((a, b) => a.year - b.year || b.imp - a.imp);
   countEl.textContent = `${formatYear(state.year - state.window)} 〜 ${formatYear(state.year + state.window)}　${visible.length}件（地球全体 ${active.length}件）`;
-  renderList(visible, 'この範囲・この視点には出来事がありません。年を動かすか、地球儀を回してみてください。');
+  renderList(visible, 'この範囲・この視点には出来事がありません。年を動かすか、地図を動かしてみてください。');
 }
 
 function lifeSpan(p) {
@@ -633,7 +660,7 @@ function renderList(events, emptyText, people = []) {
   if (events.length > MAX_LIST) {
     const li = document.createElement('li');
     li.className = 'empty';
-    li.textContent = `ほか ${events.length - MAX_LIST} 件（地球儀を拡大するか、範囲をせばめると絞り込めます）`;
+    li.textContent = `ほか ${events.length - MAX_LIST} 件（地図を拡大するか、範囲をせばめると絞り込めます）`;
     frag.appendChild(li);
   }
   listEl.appendChild(frag);
@@ -650,13 +677,37 @@ function update() {
 
 // 地球儀を回したときはラベルと一覧だけ更新（間引く）
 let viewTimer = null;
-globe.controls().addEventListener('change', () => {
+function onViewChange() {
   if (viewTimer) return;
   viewTimer = setTimeout(() => {
     viewTimer = null;
     updateView();
   }, 120);
-});
+}
+flat.controls().addEventListener('change', onViewChange);
+
+// ── 地図 ⇔ 地球儀 の切り替え ──
+const viewToggle = document.getElementById('view-toggle');
+function setViewMode(mode) {
+  const next = mode === 'globe' ? (globe || makeGlobe()) : flat;
+  if (next !== view) {
+    const pov = view.pointOfView();
+    view.htmlElementsData([]).pointsData([]).arcsData([]).ringsData([]);
+    view.pauseAnimation();
+    next.resumeAnimation();
+    view = next;
+    resize();
+    view.pointOfView(pov);
+  }
+  globeEl.hidden = view !== globe;
+  flatEl.hidden = view !== flat;
+  document.body.classList.toggle('flat-mode', view === flat);
+  viewToggle.textContent = view === flat ? '地球儀で見る' : '地図で見る';
+  store.set('hg-view', view === flat ? 'map' : 'globe');
+  updatePoints();
+  updateView();
+}
+viewToggle.addEventListener('click', () => setViewMode(view === flat ? 'globe' : 'map'));
 
 // ── 年の操作 ──
 function setYear(y) {
@@ -774,8 +825,8 @@ function select(e, { fly }) {
     detailEl.scrollTop = 0;
     panelEl.classList.remove('open');
     if (fly) {
-      const alt = Math.min(globe.pointOfView().altitude, 1.8 * zoomK());
-      globe.pointOfView({ lat: sheetLat(e.lat), lng: e.lng, altitude: alt }, 1000);
+      const alt = Math.min(view.pointOfView().altitude, 1.8 * zoomK());
+      view.pointOfView({ lat: sheetLat(e.lat), lng: e.lng, altitude: alt }, 1000);
     }
   } else {
     detailEl.hidden = true;
@@ -1069,7 +1120,7 @@ function enterPerson(p) {
       p.ev.reduce((s2, e) => s2 + Math.sin(toRad(e.lng)), 0),
       p.ev.reduce((s2, e) => s2 + Math.cos(toRad(e.lng)), 0),
     ) * 180 / Math.PI;
-    globe.pointOfView({ lat, lng, altitude: 1.8 * zoomK() }, 1000);
+    view.pointOfView({ lat, lng, altitude: 1.8 * zoomK() }, 1000);
   }
 }
 function exitPerson() {
@@ -1136,7 +1187,7 @@ function showStep() {
   detailEl.hidden = true;
   state.year = step.year;
   update();
-  globe.pointOfView({ lat: sheetLat(step.lat), lng: step.lng, altitude: (step.alt ?? st.alt ?? 1.6) * zoomK() }, 1500);
+  view.pointOfView({ lat: sheetLat(step.lat), lng: step.lng, altitude: (step.alt ?? st.alt ?? 1.6) * zoomK() }, 1500);
 }
 function exitStory() {
   state.story = null;
@@ -1240,7 +1291,7 @@ function showCase(k) {
   const c = pt.cases[k];
   state.year = c.year;
   update();
-  globe.pointOfView({ lat: sheetLat(c.lat), lng: c.lng, altitude: 2.0 * zoomK() }, 1500);
+  view.pointOfView({ lat: sheetLat(c.lat), lng: c.lng, altitude: 2.0 * zoomK() }, 1500);
 }
 function exitPattern() {
   state.pattern = null;
@@ -1347,4 +1398,6 @@ async function init() {
   renderPeoplePicker();
   if (state.selected) select(state.selected, { fly: false });
 }
+// 前回の表示方法（地図 / 地球儀）を引き継ぐ。最初は地図
+setViewMode(store.get('hg-view') === 'globe' ? 'globe' : 'map');
 init();

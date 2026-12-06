@@ -7,7 +7,8 @@
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
-  <div id="globe"></div>
+  <div id="flatmap"></div>
+  <div id="globe" hidden></div>
 
   <header id="title">
     <h1>歴史の地球儀 <span id="total" class="muted"></span></h1>
@@ -44,7 +45,7 @@
     <h2 id="pattern-title"></h2>
     <div id="pattern-traits"></div>
     <div class="detail-section"><h3>仕組み</h3><p id="pattern-mechanism"></p></div>
-    <div class="detail-section"><h3>実例（クリックで地球儀が移動）</h3><div id="pattern-cases"></div></div>
+    <div class="detail-section"><h3>実例（クリックで地図が移動）</h3><div id="pattern-cases"></div></div>
     <div class="detail-section"><h3>繰り返さなかった例</h3><p id="pattern-exception"></p></div>
     <div class="detail-section question"><h3>今への問い</h3><p id="pattern-question"></p></div>
   </section>
@@ -128,6 +129,7 @@
       <div class="year-display">
         <span id="year-label"></span>
         <span id="century-label" class="muted"></span>
+        <button id="view-toggle" title="平らな地図 / 地球儀を切り替え">地球儀で見る</button>
         <button id="borders-toggle" class="on" title="年代ごとの国境を表示 / 非表示">国境</button>
         <span id="borders-note" class="muted"></span>
       </div>

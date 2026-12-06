@@ -9,7 +9,18 @@ html, body {
   font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
 }
 
-#globe { position: fixed; inset: 0; }
+#globe, #flatmap { position: fixed; inset: 0; }
+#globe[hidden], #flatmap[hidden] { display: none; }
+/* 平らな地図 */
+#flatmap { overflow: hidden; background: #060b14; }
+.flat-canvas { position: absolute; left: 0; top: 0; touch-action: none; cursor: grab; }
+.flat-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.flat-layer > .marker-anchor { position: absolute; left: 0; top: 0; }
+.flat-tip {
+  position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none;
+  background: rgba(0, 0, 0, 0.8); border-radius: 4px; padding: 2px 4px; color: #fff; white-space: nowrap;
+}
+.flat-tip[hidden] { display: none; }
 
 .muted { color: #9fb0c3; font-size: 0.85em; }
 
@@ -230,7 +241,7 @@ body.story-mode #title #legend, body.story-mode .mode-buttons { display: none; }
 /* ── スマホなど幅の狭い画面 ── */
 /* --tl = 下の年代バーの高さ（JSで測って入れる）。地球儀はその上の空間に収める */
 @media (max-width: 760px) {
-  #globe { bottom: var(--tl, 120px); }
+  #globe, #flatmap { bottom: var(--tl, 120px); }
   /* 上: タイトルとモードボタンを小さく1行に */
   #title { top: 8px; left: 0; right: 0; padding: 0 10px; }
   #title h1 { font-size: 16px; margin-bottom: 4px; }
@@ -329,6 +340,7 @@ body.pattern-mode #title #legend, body.pattern-mode .mode-buttons { display: non
 }
 
 /* ── 国境 ── */
+#view-toggle { margin-left: 10px; font-size: 12px; padding: 2px 9px; vertical-align: 4px; border-color: rgba(255, 255, 255, 0.5); }
 #borders-toggle { margin-left: 10px; font-size: 12px; padding: 2px 9px; opacity: 0.6; vertical-align: 4px; }
 #borders-toggle.on { opacity: 1; border-color: rgba(255, 255, 255, 0.5); }
 #borders-note { font-size: 11px; margin-left: 6px; vertical-align: 4px; }
