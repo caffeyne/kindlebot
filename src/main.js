@@ -354,6 +354,11 @@ function select(e, { fly }) {
     wikiLink.href = e.wiki
       ? `https://ja.wikipedia.org/wiki/${encodeURIComponent(e.wiki.replace(/ /g, '_'))}`
       : `https://ja.wikipedia.org/w/index.php?search=${encodeURIComponent(e.title)}`;
+    // 動画・ポッドキャストの検索リンク（題名から括弧書きを除いて「解説」を付けて探す）
+    const q = e.title.replace(/[（(][^）)]*[）)]/g, '').trim();
+    document.getElementById('detail-youtube').href = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${q} 解説`)}`;
+    document.getElementById('detail-apple').href = `https://podcasts.apple.com/jp/search?term=${encodeURIComponent(q)}`;
+    document.getElementById('detail-spotify').href = `https://open.spotify.com/search/${encodeURIComponent(q)}/episodes`;
     detailEl.hidden = false;
     if (fly) {
       const alt = Math.min(globe.pointOfView().altitude, 1.8);
