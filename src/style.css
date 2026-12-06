@@ -1,0 +1,127 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #e8eef5;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+}
+
+#globe { position: fixed; inset: 0; }
+
+.muted { color: #9fb0c3; font-size: 0.85em; }
+
+button, select {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+button:hover, select:hover { background: rgba(255, 255, 255, 0.16); }
+select option { background: #1a2230; }
+
+/* ── タイトル・凡例 ── */
+#title {
+  position: fixed; top: 16px; left: 20px;
+  pointer-events: none;
+}
+#title h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: 0.05em; text-shadow: 0 1px 6px #000; }
+#legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; pointer-events: auto; }
+.legend-item { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+.legend-item.off { opacity: 0.35; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+/* ── 右パネル ── */
+#panel {
+  position: fixed; top: 16px; right: 16px; bottom: 150px;
+  width: 320px;
+  display: flex; flex-direction: column;
+  background: rgba(12, 18, 28, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  backdrop-filter: blur(6px);
+}
+.panel-head { padding: 12px 14px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.panel-title { font-weight: 600; }
+#list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; }
+#list li {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 8px; border-radius: 8px; cursor: pointer;
+}
+#list li:hover, #list li.selected { background: rgba(255, 255, 255, 0.08); }
+#list li .dot { margin-top: 5px; }
+#list .ev-year { font-size: 12px; color: #9fb0c3; }
+#list .ev-title { font-size: 14px; }
+#list .empty { color: #9fb0c3; cursor: default; font-size: 13px; line-height: 1.6; }
+
+/* ── 詳細カード ── */
+#detail {
+  position: fixed; left: 20px; bottom: 160px;
+  width: min(380px, calc(100vw - 40px));
+  padding: 14px 16px;
+  background: rgba(12, 18, 28, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+}
+#detail h2 { margin: 4px 0 8px; font-size: 18px; }
+#detail p { margin: 0; line-height: 1.7; font-size: 14px; }
+#detail-close { position: absolute; top: 8px; right: 8px; padding: 0 8px; }
+
+/* ── 年代バー ── */
+#timeline {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  padding: 10px 24px 14px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.6));
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.year-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+#play { width: 40px; height: 40px; font-size: 16px; border-radius: 50%; }
+.year-display { min-width: 220px; }
+#year-label { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#century-label { margin-left: 8px; }
+.controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-left: auto; font-size: 13px; }
+.controls label { display: flex; gap: 4px; align-items: center; margin-left: 6px; }
+
+#year { width: 100%; margin: 10px 0 2px; accent-color: #ffca28; cursor: pointer; }
+#ticks { position: relative; height: 16px; font-size: 11px; color: #9fb0c3; }
+#ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+
+/* ── 地球儀上のマーカー ── */
+.marker-anchor { width: 0; height: 0; position: relative; pointer-events: none; }
+.marker {
+  position: absolute; left: 0; top: 0;
+  display: flex; align-items: center; gap: 4px;
+  transform: translate(-6px, -50%);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity 0.25s;
+  white-space: nowrap;
+}
+.marker .dot { width: 12px; height: 12px; border: 2px solid rgba(255, 255, 255, 0.85); box-shadow: 0 0 8px currentColor; }
+.marker .label {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  text-shadow: 0 1px 2px #000;
+}
+.marker.selected { transform: translate(-8px, -50%); }
+.marker.selected .dot { width: 16px; height: 16px; }
+.marker.selected .label { background: rgba(255, 202, 40, 0.85); color: #111; text-shadow: none; font-weight: 600; }
+.marker.occluded { visibility: hidden; }
+.marker:hover { z-index: 10; }
+
+/* ── スマホなど幅の狭い画面 ── */
+@media (max-width: 760px) {
+  #panel { top: auto; bottom: 190px; left: 10px; right: 10px; width: auto; height: 30vh; }
+  #detail { bottom: calc(190px + 30vh + 10px); left: 10px; }
+  #title h1 { font-size: 18px; }
+  .controls button[data-step="-100"], .controls button[data-step="100"] { display: none; }
+  #year-label { font-size: 24px; }
+  #timeline { padding: 8px 12px 10px; }
+}

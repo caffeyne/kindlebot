@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>歴史の地球儀</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="globe"></div>
+
+  <header id="title">
+    <h1>歴史の地球儀</h1>
+    <div id="legend"></div>
+  </header>
+
+  <aside id="panel">
+    <div class="panel-head">
+      <div class="panel-title">いま見えている出来事</div>
+      <div id="count" class="muted"></div>
+    </div>
+    <ul id="list"></ul>
+  </aside>
+
+  <section id="detail" hidden>
+    <button id="detail-close" aria-label="閉じる">×</button>
+    <div id="detail-meta" class="muted"></div>
+    <h2 id="detail-title"></h2>
+    <p id="detail-desc"></p>
+  </section>
+
+  <footer id="timeline">
+    <div class="year-row">
+      <button id="play" title="再生 / 停止">▶</button>
+      <div class="year-display">
+        <span id="year-label"></span>
+        <span id="century-label" class="muted"></span>
+      </div>
+      <div class="controls">
+        <button data-step="-100">−100</button>
+        <button data-step="-10">−10</button>
+        <button data-step="-1">−1</button>
+        <button data-step="1">+1</button>
+        <button data-step="10">+10</button>
+        <button data-step="100">+100</button>
+        <label>範囲
+          <select id="window">
+            <option value="10">±10年</option>
+            <option value="25">±25年</option>
+            <option value="50" selected>±50年</option>
+            <option value="100">±100年</option>
+            <option value="250">±250年</option>
+          </select>
+        </label>
+        <label>速さ
+          <select id="speed">
+            <option value="1">1年/コマ</option>
+            <option value="5" selected>5年/コマ</option>
+            <option value="20">20年/コマ</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <input id="year" type="range" min="-3200" max="2026" step="1" value="1600" />
+    <div id="ticks"></div>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
