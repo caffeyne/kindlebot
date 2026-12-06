@@ -2,6 +2,7 @@ import Globe from 'globe.gl';
 import { EVENTS as CURATED, CATEGORIES } from './events.js';
 import { STORIES } from './stories.js';
 import { FAMOUS_PEOPLE } from './people.js';
+import { PATTERNS } from './patterns.js';
 
 const MIN_YEAR = -3200;
 const MAX_YEAR = 2026;
@@ -19,6 +20,7 @@ const state = {
   query: '',
   person: null, // 人物モード: { q, n, d, b, x, ev: [出来事] }
   story: null, // ストーリーモード: { s: ストーリー, i: いまのステップ番号 }
+  pattern: null, // パターンモード: { p: パターン, i: 選んでいる実例の番号 }
 };
 
 // つながりの種類（relations.json のキー）
@@ -125,7 +127,7 @@ const globe = new Globe(globeEl)
     if (state.selected === e) return '#ffffff';
     if (related.has(e) || state.person) return CATEGORIES[e.cat].color;
     const d = yearDistance(e, state.year);
-    const dim = state.story ? 0.35 : 1; // ストーリー中は背景の出来事を薄くする
+    const dim = state.story || state.pattern ? 0.35 : 1; // ストーリー・パターン中は背景の出来事を薄くする
     return hexToRgba(CATEGORIES[e.cat].color, dim * (1 - 0.7 * (d / Math.max(1, state.window))));
   })
   .pointResolution(8)
@@ -137,7 +139,7 @@ const globe = new Globe(globeEl)
   .htmlLng('lng')
   .htmlAltitude(0.01)
   .htmlTransitionDuration(0)
-  .htmlElement((d) => (d.step ? stepMarkerFor(d) : markerFor(d)))
+  .htmlElement((d) => (d.num != null ? numMarkerFor(d) : markerFor(d)))
   // つながりの線
   .arcColor('color')
   .arcStroke(0.5)
@@ -182,28 +184,28 @@ function markerFor(e) {
   return wrap;
 }
 
-// ストーリーの各ステップの印（番号つき）
-const stepCache = new Map();
-function stepMarkerFor(d) {
-  const key = `${d.story.id}-${d.index}`;
-  let wrap = stepCache.get(key);
+// 番号つきの印（ストーリーのステップ・パターンの実例）
+// d = { key, num, title, current, onClick, lat, lng }
+const numCache = new Map();
+function numMarkerFor(d) {
+  let wrap = numCache.get(d.key);
   if (!wrap) {
     wrap = document.createElement('div');
     wrap.className = 'marker-anchor';
     const el = document.createElement('div');
     el.className = 'step-marker';
     el.innerHTML = '<span class="step-num"></span><span class="step-title"></span>';
-    el.querySelector('.step-num').textContent = String(d.index + 1);
-    el.querySelector('.step-title').textContent = d.step.title;
+    el.querySelector('.step-num').textContent = String(d.num);
+    el.querySelector('.step-title').textContent = d.title;
     el.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      state.story.i = d.index;
-      showStep();
+      wrap.onPick?.();
     });
     wrap.appendChild(el);
-    stepCache.set(key, wrap);
+    numCache.set(d.key, wrap);
   }
-  wrap.firstChild.classList.toggle('current', d.index === state.story.i);
+  wrap.onPick = d.onClick;
+  wrap.firstChild.classList.toggle('current', !!d.current);
   return wrap;
 }
 
@@ -261,6 +263,12 @@ function updatePoints() {
     for (let i = 1; i < ev.length; i++) {
       arcs.push({ startLat: ev[i - 1].lat, startLng: ev[i - 1].lng, endLat: ev[i].lat, endLng: ev[i].lng, color: ['#ffca28', '#ffca28'], label: `${escapeHtml(ev[i - 1].title)} → ${escapeHtml(ev[i].title)}` });
     }
+  } else if (state.pattern && !state.selected) {
+    // パターン: 実例を年代順に結ぶ
+    const cs = state.pattern.p.cases;
+    for (let k = 1; k < cs.length; k++) {
+      arcs.push({ startLat: cs[k - 1].lat, startLng: cs[k - 1].lng, endLat: cs[k].lat, endLng: cs[k].lng, color: ['rgba(129,212,250,0.5)', 'rgba(129,212,250,0.9)'], label: `${escapeHtml(cs[k - 1].title)} → ${escapeHtml(cs[k].title)}` });
+    }
   } else if (state.story && !state.selected) {
     // ストーリー: ここまでたどってきた道筋
     const { s: st, i } = state.story;
@@ -282,6 +290,7 @@ function updatePoints() {
   const rings = [];
   if (state.selected) rings.push(state.selected);
   if (state.story) rings.push(state.story.s.steps[state.story.i]);
+  if (state.pattern) rings.push(state.pattern.p.cases[state.pattern.i]);
   globe.ringsData(rings);
 }
 
@@ -293,7 +302,18 @@ function updateView() {
   if (state.story && !state.selected) {
     // ストーリー中は、ここまでのステップの印だけを出す（ほかのラベルは出さない）
     const { s: st, i } = state.story;
-    globe.htmlElementsData(st.steps.slice(0, i + 1).map((step, index) => ({ step, index, story: st, lat: step.lat, lng: step.lng })));
+    globe.htmlElementsData(st.steps.slice(0, i + 1).map((step, k) => ({
+      key: `story-${st.id}-${k}`, num: k + 1, title: step.title, current: k === i, lat: step.lat, lng: step.lng,
+      onClick: () => { state.story.i = k; showStep(); },
+    })));
+    return;
+  }
+  if (state.pattern && !state.selected) {
+    const { p: pt, i } = state.pattern;
+    globe.htmlElementsData(pt.cases.map((c, k) => ({
+      key: `pattern-${pt.id}-${k}`, num: k + 1, title: `${formatYear(c.year)} ${c.title}`, current: k === i, lat: c.lat, lng: c.lng,
+      onClick: () => showCase(k),
+    })));
     return;
   }
 
@@ -422,6 +442,12 @@ document.getElementById('speed').addEventListener('change', (ev) => {
 // キーボード: ← → で1年、Shift付きで10年、スペースで再生/停止
 window.addEventListener('keydown', (ev) => {
   if (ev.target instanceof HTMLSelectElement || ev.target instanceof HTMLInputElement && ev.target.type === 'search') return;
+  if (state.pattern && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+    const n = state.pattern.p.cases.length;
+    showCase((state.pattern.i + (ev.key === 'ArrowLeft' ? n - 1 : 1)) % n);
+    ev.preventDefault();
+    return;
+  }
   if (state.story && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
     // ストーリー中は ← → でステップを移動
     document.getElementById(ev.key === 'ArrowLeft' ? 'story-prev' : 'story-next').click();
@@ -696,6 +722,7 @@ function renderPeoplePicker() {
 const personExit = document.getElementById('person-exit');
 function enterPerson(p) {
   if (state.story) exitStory();
+  if (state.pattern) exitPattern();
   searchInput.value = '';
   state.query = '';
   state.person = p;
@@ -747,6 +774,7 @@ for (const st of STORIES) {
 function startStory(st) {
   pickerEl.hidden = true;
   if (state.person) exitPerson();
+  if (state.pattern) exitPattern();
   if (state.playing) togglePlay();
   state.story = { s: st, i: 0 };
   storyEl.hidden = false;
@@ -811,6 +839,135 @@ for (const [key, c] of Object.entries(CATEGORIES)) {
   });
   legendEl.appendChild(item);
 }
+
+// ── パターンモード ──
+const patternEl = document.getElementById('pattern');
+const patternPicker = document.getElementById('pattern-picker');
+document.getElementById('pattern-open').addEventListener('click', () => { patternPicker.hidden = false; });
+document.getElementById('pattern-picker-close').addEventListener('click', () => { patternPicker.hidden = true; });
+{
+  const list = document.getElementById('pattern-list');
+  for (const pt of PATTERNS) {
+    const b = document.createElement('button');
+    b.className = 'story-item';
+    const t = document.createElement('div');
+    t.className = 'story-item-title';
+    t.textContent = pt.title;
+    const sm = document.createElement('div');
+    sm.className = 'muted';
+    sm.textContent = `実例 ${pt.cases.length}件：${pt.cases.map((c) => c.title).join('、')}`;
+    b.append(t, sm);
+    b.addEventListener('click', () => startPattern(pt));
+    list.appendChild(b);
+  }
+}
+function startPattern(pt, caseIndex = 0) {
+  patternPicker.hidden = true;
+  if (state.person) exitPerson();
+  if (state.story) exitStory();
+  if (state.playing) togglePlay();
+  state.pattern = { p: pt, i: caseIndex };
+  document.body.classList.add('pattern-mode');
+  patternEl.hidden = false;
+  patternEl.scrollTop = 0;
+  document.getElementById('pattern-title').textContent = pt.title;
+  const traits = document.getElementById('pattern-traits');
+  traits.replaceChildren(...pt.traits.map((tr) => {
+    const sp = document.createElement('span');
+    sp.className = 'trait';
+    sp.textContent = tr;
+    return sp;
+  }));
+  document.getElementById('pattern-mechanism').textContent = pt.mechanism;
+  document.getElementById('pattern-exception').textContent = pt.exception;
+  document.getElementById('pattern-question').textContent = pt.question;
+  showCase(caseIndex);
+}
+function showCase(k) {
+  const pt = state.pattern.p;
+  state.pattern.i = k;
+  const box = document.getElementById('pattern-cases');
+  box.replaceChildren();
+  pt.cases.forEach((c, j) => {
+    const item = document.createElement('div');
+    item.className = `case${j === k ? ' current' : ''}`;
+    const head = document.createElement('button');
+    head.className = 'case-head';
+    head.innerHTML = '<span class="case-num"></span><span class="case-year"></span><span class="case-title"></span>';
+    head.querySelector('.case-num').textContent = String(j + 1);
+    head.querySelector('.case-year').textContent = formatYear(c.year);
+    head.querySelector('.case-title').textContent = c.title;
+    head.addEventListener('click', () => showCase(j));
+    item.appendChild(head);
+    if (j === k) {
+      const p2 = document.createElement('p');
+      p2.textContent = c.text;
+      item.appendChild(p2);
+    }
+    box.appendChild(item);
+  });
+  state.selected = null;
+  detailEl.hidden = true;
+  const c = pt.cases[k];
+  state.year = c.year;
+  update();
+  globe.pointOfView({ lat: c.lat, lng: c.lng, altitude: 2.0 }, 1500);
+}
+function exitPattern() {
+  state.pattern = null;
+  patternEl.hidden = true;
+  document.body.classList.remove('pattern-mode');
+  update();
+}
+document.getElementById('pattern-exit').addEventListener('click', exitPattern);
+
+// ── 今日の問い（毎日1つ） ──
+// 日付ごとに、パターンの実例を1つ選ぶ（同じ日なら誰でも同じ問い）
+function todayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function dailyItem(d = new Date()) {
+  const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const pt = PATTERNS[day % PATTERNS.length];
+  const k = Math.floor(day / PATTERNS.length) % pt.cases.length;
+  return { pt, k, c: pt.cases[k] };
+}
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境では何もしない */ } },
+};
+// 続けて開いた日数を数える
+function touchStreak() {
+  const today = todayKey();
+  const yesterday = todayKey(new Date(Date.now() - 86400000));
+  const st = store.get('hg-streak') || { last: null, count: 0 };
+  if (st.last !== today) {
+    st.count = st.last === yesterday ? st.count + 1 : 1;
+    st.last = today;
+    store.set('hg-streak', st);
+  }
+  return st.count;
+}
+const dailyEl = document.getElementById('daily');
+function openDaily() {
+  const { pt, k, c } = dailyItem();
+  const streak = touchStreak();
+  const now = new Date();
+  document.getElementById('daily-date').textContent = `${now.getMonth() + 1}月${now.getDate()}日の問い`;
+  document.getElementById('daily-streak').textContent = streak > 1 ? `${streak}日連続` : '';
+  document.getElementById('daily-pattern').textContent = `パターン：${pt.title}`;
+  document.getElementById('daily-case').textContent = `${formatYear(c.year)}　${c.title}`;
+  document.getElementById('daily-text').textContent = c.text;
+  document.getElementById('daily-question').textContent = pt.question;
+  document.getElementById('daily-go').onclick = () => { dailyEl.hidden = true; startPattern(pt, k); };
+  dailyEl.hidden = false;
+  store.set('hg-daily-last', todayKey());
+}
+document.getElementById('daily-open').addEventListener('click', openDaily);
+document.getElementById('daily-close').addEventListener('click', () => { dailyEl.hidden = true; });
+// その日はじめて開いたときだけ自動で出す
+if (store.get('hg-daily-last') !== todayKey()) openDaily();
+else touchStreak();
 
 // ── 読み込み ──
 async function init() {

@@ -15,6 +15,8 @@
     <div class="mode-buttons">
       <button id="story-open">ストーリーで学ぶ</button>
       <button id="people-open">人物でたどる</button>
+      <button id="pattern-open">パターンで考える</button>
+      <button id="daily-open">今日の問い</button>
     </div>
   </header>
 
@@ -33,6 +35,45 @@
       <button id="story-next">次へ →</button>
     </div>
   </section>
+
+  <section id="pattern" hidden>
+    <div class="story-head pattern-head">
+      <span>歴史のパターン</span>
+      <button id="pattern-exit" aria-label="パターンを終わる">×</button>
+    </div>
+    <h2 id="pattern-title"></h2>
+    <div id="pattern-traits"></div>
+    <div class="detail-section"><h3>仕組み</h3><p id="pattern-mechanism"></p></div>
+    <div class="detail-section"><h3>実例（クリックで地球儀が移動）</h3><div id="pattern-cases"></div></div>
+    <div class="detail-section"><h3>繰り返さなかった例</h3><p id="pattern-exception"></p></div>
+    <div class="detail-section question"><h3>今への問い</h3><p id="pattern-question"></p></div>
+  </section>
+
+  <div id="pattern-picker" class="picker" hidden>
+    <div class="picker-box">
+      <div class="picker-head">
+        <h2>パターンで考える</h2>
+        <button id="pattern-picker-close" aria-label="閉じる">×</button>
+      </div>
+      <p class="muted">時代も場所も違うのに、人間は何度も同じような動き方をします。その「型」と、型どおりにならなかった例を地球儀の上で見比べます。</p>
+      <div id="pattern-list"></div>
+    </div>
+  </div>
+
+  <div id="daily" class="picker" hidden>
+    <div class="picker-box daily-box">
+      <div class="picker-head">
+        <h2 id="daily-date"></h2>
+        <span id="daily-streak"></span>
+        <button id="daily-close" aria-label="閉じる">×</button>
+      </div>
+      <div id="daily-pattern" class="muted"></div>
+      <h3 id="daily-case"></h3>
+      <p id="daily-text"></p>
+      <div class="daily-q"><div class="muted">考えてみる</div><p id="daily-question"></p></div>
+      <button id="daily-go" class="primary">このパターンを地球儀で詳しく見る →</button>
+    </div>
+  </div>
 
   <div id="people-picker" class="picker" hidden>
     <div class="picker-box">
