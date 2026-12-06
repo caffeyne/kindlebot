@@ -1,6 +1,7 @@
 import Globe from 'globe.gl';
 import { EVENTS as CURATED, CATEGORIES } from './events.js';
 import { STORIES } from './stories.js';
+import { FAMOUS_PEOPLE } from './people.js';
 
 const MIN_YEAR = -3200;
 const MAX_YEAR = 2026;
@@ -37,7 +38,8 @@ let EVENTS = [];
 let byQ = new Map(); // Wikidata ID → 出来事
 let RELATIONS = {}; // Wikidata ID → { c: [...], e: [...], ... }
 let PEOPLE = []; // 人物
-let peopleByEvent = new Map(); // Wikidata ID → [人物]
+let peopleByEvent = new Map(); // 出来事 → [人物]
+let FAMOUS = []; // 手作業でまとめた有名人物（PEOPLE にも含まれる）
 let PODCASTS = {}; // "年|題名" → [エピソード]
 
 function normalizeCurated(e) {
@@ -123,7 +125,8 @@ const globe = new Globe(globeEl)
     if (state.selected === e) return '#ffffff';
     if (related.has(e) || state.person) return CATEGORIES[e.cat].color;
     const d = yearDistance(e, state.year);
-    return hexToRgba(CATEGORIES[e.cat].color, 1 - 0.7 * (d / Math.max(1, state.window)));
+    const dim = state.story ? 0.35 : 1; // ストーリー中は背景の出来事を薄くする
+    return hexToRgba(CATEGORIES[e.cat].color, dim * (1 - 0.7 * (d / Math.max(1, state.window))));
   })
   .pointResolution(8)
   .pointsTransitionDuration(0)
@@ -134,7 +137,7 @@ const globe = new Globe(globeEl)
   .htmlLng('lng')
   .htmlAltitude(0.01)
   .htmlTransitionDuration(0)
-  .htmlElement((e) => markerFor(e))
+  .htmlElement((d) => (d.step ? stepMarkerFor(d) : markerFor(d)))
   // つながりの線
   .arcColor('color')
   .arcStroke(0.5)
@@ -176,6 +179,31 @@ function markerFor(e) {
   });
   wrap.appendChild(el);
   markerCache.set(e.id, wrap);
+  return wrap;
+}
+
+// ストーリーの各ステップの印（番号つき）
+const stepCache = new Map();
+function stepMarkerFor(d) {
+  const key = `${d.story.id}-${d.index}`;
+  let wrap = stepCache.get(key);
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.className = 'marker-anchor';
+    const el = document.createElement('div');
+    el.className = 'step-marker';
+    el.innerHTML = '<span class="step-num"></span><span class="step-title"></span>';
+    el.querySelector('.step-num').textContent = String(d.index + 1);
+    el.querySelector('.step-title').textContent = d.step.title;
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      state.story.i = d.index;
+      showStep();
+    });
+    wrap.appendChild(el);
+    stepCache.set(key, wrap);
+  }
+  wrap.firstChild.classList.toggle('current', d.index === state.story.i);
   return wrap;
 }
 
@@ -233,6 +261,14 @@ function updatePoints() {
     for (let i = 1; i < ev.length; i++) {
       arcs.push({ startLat: ev[i - 1].lat, startLng: ev[i - 1].lng, endLat: ev[i].lat, endLng: ev[i].lng, color: ['#ffca28', '#ffca28'], label: `${escapeHtml(ev[i - 1].title)} → ${escapeHtml(ev[i].title)}` });
     }
+  } else if (state.story && !state.selected) {
+    // ストーリー: ここまでたどってきた道筋
+    const { s: st, i } = state.story;
+    for (let k = 1; k <= i; k++) {
+      const a = st.steps[k - 1];
+      const b = st.steps[k];
+      arcs.push({ startLat: a.lat, startLng: a.lng, endLat: b.lat, endLng: b.lng, color: ['rgba(255,202,40,0.25)', k === i ? '#ffca28' : 'rgba(255,202,40,0.6)'], label: `${escapeHtml(a.title)} → ${escapeHtml(b.title)}` });
+    }
   } else if (state.selected) {
     const sel = state.selected;
     arcs = [...related].slice(0, 40).map(([o, t]) => ({
@@ -253,6 +289,13 @@ function updatePoints() {
 function updateView() {
   const inView = inViewFilter();
   const visible = active.filter(inView);
+
+  if (state.story && !state.selected) {
+    // ストーリー中は、ここまでのステップの印だけを出す（ほかのラベルは出さない）
+    const { s: st, i } = state.story;
+    globe.htmlElementsData(st.steps.slice(0, i + 1).map((step, index) => ({ step, index, story: st, lat: step.lat, lng: step.lng })));
+    return;
+  }
 
   // ラベル: 選択中 → つながり → 重要度の高い順に、画面上で重ならないものだけ MAX_LABELS 件まで
   const candidates = [
@@ -283,7 +326,7 @@ function updateView() {
   if (state.query) return; // 検索中は一覧を検索結果のままにする
   if (state.person) {
     const p = state.person;
-    countEl.textContent = `人物: ${p.n}${lifeSpan(p)}　関わった出来事 ${p.ev.length}件`;
+    countEl.textContent = `人物: ${p.n}${lifeSpan(p)}　出来事 ${p.ev.length}件${p.d ? `\n${p.d}` : ''}`;
     renderList(p.ev, 'この人物の出来事はありません。');
     return;
   }
@@ -379,6 +422,12 @@ document.getElementById('speed').addEventListener('change', (ev) => {
 // キーボード: ← → で1年、Shift付きで10年、スペースで再生/停止
 window.addEventListener('keydown', (ev) => {
   if (ev.target instanceof HTMLSelectElement || ev.target instanceof HTMLInputElement && ev.target.type === 'search') return;
+  if (state.story && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+    // ストーリー中は ← → でステップを移動
+    document.getElementById(ev.key === 'ArrowLeft' ? 'story-prev' : 'story-next').click();
+    ev.preventDefault();
+    return;
+  }
   if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
     if (ev.target === yearInput) return; // スライダー自体のキー操作に任せる
     const step = (ev.shiftKey ? 10 : 1) * (ev.key === 'ArrowLeft' ? -1 : 1);
@@ -533,7 +582,7 @@ function renderDetailExtra(e) {
   }
 
   // 関わった人物
-  const people = e.q ? peopleByEvent.get(e.q) || [] : [];
+  const people = peopleByEvent.get(e) || [];
   if (people.length) {
     const sec = section('関わった人物');
     const wrap = document.createElement('div');
@@ -581,6 +630,68 @@ function renderDetailExtra(e) {
   }
 }
 
+// ── 有名人物（手作業のデータ）を出来事に結びつける ──
+const normTitle = (t) => t.replace(/[\s・（）()「」『』の]/g, '');
+function buildFamous() {
+  let nextId = EVENTS.length + 100000;
+  return FAMOUS_PEOPLE.map((fp) => {
+    const ev = fp.steps.map((st) => {
+      // 同じ出来事がすでにあれば、そちらを使う（説明やつながりが見られる）
+      const t = normTitle(st.title);
+      const found = EVENTS.find((e) => Math.abs(e.year - st.year) <= 1 && t.length >= 3 &&
+        (normTitle(e.title).includes(t) || t.includes(normTitle(e.title))) && normTitle(e.title).length >= 3);
+      if (found) return found;
+      return {
+        id: nextId++, year: st.year, endYear: null, approx: st.approx, title: st.title, desc: st.desc,
+        lat: st.lat, lng: st.lng, cat: st.cat, imp: 300, wiki: null, rough: false, curated: true, personOnly: true,
+      };
+    });
+    const person = { n: fp.name, d: fp.desc, b: fp.born, x: fp.died, i: 100000, ev, famous: true };
+    // Wikidata の同じ人物（生年が同じで名前が似ている）の出来事も合わせる
+    const core = normTitle(fp.name.replace(/（.*?）/g, ''));
+    const wiki = PEOPLE.find((p) => !p.mergedInto && p.b === fp.born && (normTitle(p.n).includes(core) || core.includes(normTitle(p.n))));
+    if (wiki) {
+      wiki.mergedInto = person;
+      for (const e of wiki.ev) {
+        if (!ev.includes(e)) ev.push(e);
+      }
+    }
+    ev.sort((a, b) => a.year - b.year);
+    return person;
+  });
+}
+
+// 人物の一覧（ボタンから開く）
+const peoplePickerEl = document.getElementById('people-picker');
+document.getElementById('people-open').addEventListener('click', () => { peoplePickerEl.hidden = false; });
+document.getElementById('people-picker-close').addEventListener('click', () => { peoplePickerEl.hidden = true; });
+function renderPeoplePicker() {
+  const box = document.getElementById('people-list');
+  box.replaceChildren();
+  const groups = [['日本', FAMOUS.slice(0, 12)], ['世界', [...FAMOUS.slice(12)].sort((a, b) => a.b - b.b)]];
+  for (const [label, list] of groups) {
+    const h = document.createElement('h3');
+    h.textContent = label;
+    box.appendChild(h);
+    const wrap = document.createElement('div');
+    wrap.className = 'people-grid';
+    for (const p of list) {
+      const b = document.createElement('button');
+      b.className = 'story-item';
+      const t = document.createElement('div');
+      t.className = 'story-item-title';
+      t.textContent = p.n;
+      const sm = document.createElement('div');
+      sm.className = 'muted';
+      sm.textContent = `${lifeSpan(p).replace(/[（）]/g, '')}・出来事 ${p.ev.length}件`;
+      b.append(t, sm);
+      b.addEventListener('click', () => { peoplePickerEl.hidden = true; enterPerson(p); });
+      wrap.appendChild(b);
+    }
+    box.appendChild(wrap);
+  }
+}
+
 // ── 人物モード ──
 const personExit = document.getElementById('person-exit');
 function enterPerson(p) {
@@ -589,6 +700,11 @@ function enterPerson(p) {
   state.query = '';
   state.person = p;
   personExit.hidden = false;
+  // 年代バーをその人が生きた時代の真ん中に合わせる
+  if (p.ev.length) {
+    const mid = Math.round((p.ev[0].year + p.ev[p.ev.length - 1].year) / 2);
+    state.year = mid === 0 ? 1 : mid;
+  }
   state.selected = null;
   detailEl.hidden = true;
   update();
@@ -634,6 +750,15 @@ function startStory(st) {
   if (state.playing) togglePlay();
   state.story = { s: st, i: 0 };
   storyEl.hidden = false;
+  document.body.classList.add('story-mode');
+  const dots = document.getElementById('story-dots');
+  dots.replaceChildren();
+  st.steps.forEach((step, k) => {
+    const b = document.createElement('button');
+    b.title = `${k + 1}. ${step.title}`;
+    b.addEventListener('click', () => { state.story.i = k; showStep(); });
+    dots.appendChild(b);
+  });
   showStep();
 }
 function showStep() {
@@ -646,6 +771,10 @@ function showStep() {
   document.getElementById('story-text').textContent = step.text;
   document.getElementById('story-prev').disabled = i === 0;
   document.getElementById('story-next').textContent = i === st.steps.length - 1 ? '終わる' : '次へ →';
+  [...document.getElementById('story-dots').children].forEach((b, k) => {
+    b.classList.toggle('done', k < i);
+    b.classList.toggle('current', k === i);
+  });
   state.selected = null;
   detailEl.hidden = true;
   state.year = step.year;
@@ -655,6 +784,7 @@ function showStep() {
 function exitStory() {
   state.story = null;
   storyEl.hidden = true;
+  document.body.classList.remove('story-mode');
   update();
 }
 document.getElementById('story-prev').addEventListener('click', () => {
@@ -705,14 +835,17 @@ async function init() {
   PODCASTS = pods || {};
   PEOPLE = (people || []).map((p) => ({ ...p, ev: p.ev.map((q) => byQ.get(q)).filter(Boolean).sort((a, b) => a.year - b.year) }))
     .filter((p) => p.ev.length > 0);
+  FAMOUS = buildFamous();
+  PEOPLE = [...FAMOUS, ...PEOPLE.filter((p) => !p.mergedInto)];
   peopleByEvent = new Map();
   for (const p of PEOPLE) {
     for (const e of p.ev) {
-      if (!peopleByEvent.has(e.q)) peopleByEvent.set(e.q, []);
-      peopleByEvent.get(e.q).push(p);
+      if (!peopleByEvent.has(e)) peopleByEvent.set(e, []);
+      peopleByEvent.get(e).push(p);
     }
   }
   for (const list of peopleByEvent.values()) list.sort((a, b) => b.i - a.i);
+  renderPeoplePicker();
   if (state.selected) select(state.selected, { fly: false });
 }
 init();

@@ -30,44 +30,84 @@ select option { background: #1a2230; }
   position: fixed; top: 16px; left: 20px;
   pointer-events: none;
 }
-#story-open {
-  pointer-events: auto; margin-top: 10px;
-  background: #ffca28; color: #111; border: none; font-weight: 600; padding: 6px 14px;
-}
+/* ── モード切り替えボタン ── */
+.mode-buttons { display: flex; gap: 8px; margin-top: 10px; pointer-events: auto; }
+.mode-buttons button { font-weight: 600; padding: 6px 14px; border: none; }
+#story-open { background: #ffca28; color: #111; }
 #story-open:hover { background: #ffd54f; }
+#people-open { background: #ce93d8; color: #111; }
+#people-open:hover { background: #e1bee7; }
 
 /* ── ストーリー ── */
+/* ストーリー中は右の一覧を隠し、その場所に解説を大きく出す */
+body.story-mode #panel { display: none; }
+body.story-mode #title #legend, body.story-mode .mode-buttons { display: none; }
 #story {
-  position: fixed; top: 130px; left: 20px;
-  width: min(400px, calc(100vw - 40px));
-  max-height: calc(100vh - 300px); overflow-y: auto;
-  padding: 14px 16px;
-  background: rgba(30, 24, 6, 0.92);
-  border: 1px solid rgba(255, 202, 40, 0.5);
-  border-radius: 12px;
+  position: fixed; top: 16px; right: 16px; bottom: 150px;
+  width: min(420px, calc(100vw - 32px));
+  display: flex; flex-direction: column;
+  padding: 18px 20px;
+  background: rgba(16, 14, 8, 0.96);
+  border: 1px solid rgba(255, 202, 40, 0.55);
+  border-radius: 14px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
-.story-head { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #ffca28; font-weight: 600; }
-#story-count { margin-left: auto; }
-#story-exit { padding: 0 8px; }
-#story h2 { margin: 2px 0 8px; font-size: 19px; }
-#story-year { margin-top: 8px; }
-#story p { margin: 0; line-height: 1.8; font-size: 14px; }
-.story-nav { display: flex; justify-content: space-between; margin-top: 12px; }
-.story-nav button:disabled { opacity: 0.35; cursor: default; }
-#story-picker {
+#story[hidden] { display: none; }
+.story-head { display: flex; gap: 8px; align-items: center; font-size: 14px; color: #ffca28; font-weight: 700; }
+#story-count { margin-left: auto; color: #c9b98a; font-weight: 400; }
+#story-exit { padding: 0 9px; }
+#story-dots { display: flex; gap: 4px; margin: 12px 0 4px; }
+#story-dots button {
+  flex: 1; height: 6px; padding: 0; border: none; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+}
+#story-dots button.done { background: rgba(255, 202, 40, 0.5); }
+#story-dots button.current { background: #ffca28; }
+#story-year { margin-top: 14px; font-size: 26px; font-weight: 700; color: #ffca28; font-variant-numeric: tabular-nums; }
+#story h2 { margin: 2px 0 12px; font-size: 22px; line-height: 1.35; }
+#story p { margin: 0; line-height: 1.9; font-size: 16px; overflow-y: auto; flex: 1; }
+.story-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.story-nav button { flex: 1; padding: 10px; font-size: 15px; font-weight: 600; }
+#story-next { background: #ffca28; color: #111; border: none; }
+#story-next:hover { background: #ffd54f; }
+.story-nav button:disabled { opacity: 0.3; cursor: default; }
+
+/* 地球儀上のステップの印 */
+.step-marker {
+  position: absolute; left: -11px; top: 0; transform: translateY(-50%);
+  display: flex; align-items: center; gap: 6px;
+  cursor: pointer; pointer-events: auto; white-space: nowrap;
+}
+.step-num {
+  width: 22px; height: 22px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700;
+  background: rgba(255, 202, 40, 0.55); color: #111; border: 2px solid rgba(255, 255, 255, 0.7);
+}
+.step-title { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); color: #ddd; }
+.step-marker.current .step-num { width: 28px; height: 28px; font-size: 14px; background: #ffca28; border-color: #fff; box-shadow: 0 0 12px #ffca28; }
+.step-marker.current .step-title { font-size: 15px; font-weight: 700; background: #ffca28; color: #111; padding: 3px 10px; }
+.step-marker:not(.current) { opacity: 0.85; }
+.step-marker:not(.current) .step-title { display: none; }
+.step-marker:not(.current):hover .step-title { display: inline; }
+
+/* ── 選択画面（ストーリー・人物） ── */
+.picker {
   position: fixed; inset: 0; z-index: 20;
   display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, 0.6);
 }
-#story-picker[hidden] { display: none; }
+.picker[hidden] { display: none; }
 .picker-box {
-  width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow-y: auto;
+  width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow-y: auto;
   padding: 18px 20px; background: #121a26; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 14px;
 }
+.picker-box h3 { margin: 16px 0 4px; font-size: 14px; color: #9fb0c3; }
 .picker-head { display: flex; align-items: center; justify-content: space-between; }
 .picker-head h2 { margin: 0; font-size: 20px; }
 .story-item { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 10px 12px; }
 .story-item-title { font-weight: 600; margin-bottom: 2px; }
+.people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 8px; }
 
 /* ── 人物 ── */
 #person-exit { margin-top: 8px; font-size: 13px; }
@@ -89,6 +129,7 @@ select option { background: #1a2230; }
   border-radius: 12px;
   backdrop-filter: blur(6px);
 }
+#count { white-space: pre-line; }
 .panel-head { padding: 12px 14px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .panel-title { font-weight: 600; }
 #search {
@@ -186,6 +227,10 @@ select option { background: #1a2230; }
 
 /* ── スマホなど幅の狭い画面 ── */
 @media (max-width: 760px) {
+  #story { top: auto; left: 10px; right: 10px; bottom: 190px; width: auto; max-height: 48vh; padding: 14px; }
+  #story-year { font-size: 20px; margin-top: 8px; }
+  #story h2 { font-size: 18px; }
+  #story p { font-size: 15px; }
   #panel { top: auto; bottom: 190px; left: 10px; right: 10px; width: auto; height: 30vh; }
   #detail { bottom: calc(190px + 30vh + 10px); left: 10px; }
   #title h1 { font-size: 18px; }

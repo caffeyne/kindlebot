@@ -12,7 +12,10 @@
   <header id="title">
     <h1>歴史の地球儀 <span id="total" class="muted"></span></h1>
     <div id="legend"></div>
-    <button id="story-open">ストーリーで学ぶ</button>
+    <div class="mode-buttons">
+      <button id="story-open">ストーリーで学ぶ</button>
+      <button id="people-open">人物でたどる</button>
+    </div>
   </header>
 
   <section id="story" hidden>
@@ -21,7 +24,8 @@
       <span id="story-count" class="muted"></span>
       <button id="story-exit" aria-label="ストーリーを終わる">×</button>
     </div>
-    <div id="story-year" class="muted"></div>
+    <div id="story-dots"></div>
+    <div id="story-year"></div>
     <h2 id="story-step-title"></h2>
     <p id="story-text"></p>
     <div class="story-nav">
@@ -30,7 +34,18 @@
     </div>
   </section>
 
-  <div id="story-picker" hidden>
+  <div id="people-picker" class="picker" hidden>
+    <div class="picker-box">
+      <div class="picker-head">
+        <h2>人物でたどる</h2>
+        <button id="people-picker-close" aria-label="閉じる">×</button>
+      </div>
+      <p class="muted">人物を選ぶと、その人の一生で起きた出来事を地球儀の上で年代順に線で結びます。検索欄に名前を入れても探せます。</p>
+      <div id="people-list"></div>
+    </div>
+  </div>
+
+  <div id="story-picker" class="picker" hidden>
     <div class="picker-box">
       <div class="picker-head">
         <h2>ストーリーで学ぶ</h2>
