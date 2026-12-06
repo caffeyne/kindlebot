@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import Globe from 'globe.gl';
 import { EVENTS as CURATED, CATEGORIES } from './events.js';
 import { STORIES } from './stories.js';
@@ -140,7 +141,7 @@ const globe = new Globe(globeEl)
   .htmlLng('lng')
   .htmlAltitude(0.01)
   .htmlTransitionDuration(0)
-  .htmlElement((d) => (d.num != null ? numMarkerFor(d) : markerFor(d)))
+  .htmlElement((d) => (d.num != null ? numMarkerFor(d) : d.g ? countryMarkerFor(d) : markerFor(d)))
   // つながりの線
   .arcColor('color')
   .arcStroke(0.5)
@@ -156,6 +157,217 @@ const globe = new Globe(globeEl)
   .ringMaxRadius(4)
   .ringPropagationSpeed(2)
   .ringRepeatPeriod(900);
+
+// ── 国境 ──
+function hslFor(key, alpha) {
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return `hsla(${h % 360}, 70%, 60%, ${alpha})`;
+}
+const borders = { on: true, years: [], cache: new Map(), mapYear: null, feats: [] };
+
+// 国境は1枚の透明な画像（正距円筒図法）に描いて、地球の表面より少し上に重ねる。
+// 国ごとに立体を作るより、ずっと軽い（スマホでも動く）。
+const borderCanvas = document.createElement('canvas');
+borderCanvas.width = isNarrow() ? 2048 : 4096;
+borderCanvas.height = borderCanvas.width / 2;
+const borderTexture = new THREE.CanvasTexture(borderCanvas);
+borderTexture.colorSpace = THREE.SRGBColorSpace;
+borderTexture.anisotropy = 4;
+const borderMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(1, 96, 48),
+  new THREE.MeshBasicMaterial({ map: borderTexture, transparent: true, depthWrite: false }),
+);
+// 地球本体と同じ向き・大きさにそろえる（地球が用意できてから）
+function attachBorderMesh() {
+  if (borderMesh.parent) return;
+  let earth = null;
+  globe.scene().traverse((o) => { if (!earth && o.isMesh && o.material === globe.globeMaterial()) earth = o; });
+  if (!earth) return;
+  borderMesh.geometry = earth.geometry;
+  borderMesh.scale.setScalar(1.002);
+  earth.add(borderMesh);
+}
+globe.onGlobeReady(attachBorderMesh);
+function drawBorders(feats) {
+  const W = borderCanvas.width;
+  const H = borderCanvas.height;
+  const ctx = borderCanvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  const path = (f) => {
+    ctx.beginPath();
+    const polys = f.g.type === 'Polygon' ? [f.g.coordinates] : f.g.coordinates;
+    for (const poly of polys) {
+      for (const ring of poly) {
+        ring.forEach(([lng, lat], i) => {
+          const x = ((lng + 180) / 360) * W;
+          const y = ((90 - lat) / 180) * H;
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        });
+        ctx.closePath();
+      }
+    }
+  };
+  for (const f of feats) {
+    path(f);
+    ctx.fillStyle = hslFor(f.k, 0.16);
+    ctx.fill('evenodd');
+  }
+  ctx.lineWidth = W / 2048;
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  for (const f of feats) {
+    path(f);
+    ctx.stroke();
+  }
+  attachBorderMesh();
+  borderTexture.needsUpdate = true;
+  borderMesh.visible = feats.length > 0;
+}
+
+// 地図上の位置から、その場所の国を探す（点が多角形の内側にあるか）
+function borderAt(lat, lng) {
+  const inside = (ring) => {
+    let c = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i];
+      const [xj, yj] = ring[j];
+      if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  let hit = null;
+  for (const f of borders.feats) {
+    const [x1, y1, x2, y2] = f.bbox;
+    if (lng < x1 || lng > x2 || lat < y1 || lat > y2) continue;
+    const polys = f.g.type === 'Polygon' ? [f.g.coordinates] : f.g.coordinates;
+    for (const poly of polys) {
+      if (inside(poly[0]) && !poly.slice(1).some(inside)) {
+        if (!hit || f.area < hit.area) hit = f; // 重なっていたら小さいほう（より具体的なほう）
+      }
+    }
+  }
+  return hit;
+}
+// 地球儀の上で指・マウスを置いた場所の国名を出す
+const borderTip = document.createElement('div');
+borderTip.className = 'border-tip';
+borderTip.hidden = true;
+document.body.appendChild(borderTip);
+function showBorderTip(clientX, clientY) {
+  if (!borders.on || !borders.feats.length) { borderTip.hidden = true; return; }
+  const rect = globeEl.getBoundingClientRect();
+  const c = globe.toGlobeCoords(clientX - rect.left, clientY - rect.top);
+  const f = c && borderAt(c.lat, c.lng);
+  if (!f) { borderTip.hidden = true; return; }
+  borderTip.innerHTML = `<b>${escapeHtml(f.n)}</b>${f.s ? `<div class="tip-year">${escapeHtml(f.s)}の支配下</div>` : ''}<div class="tip-year">${escapeHtml(bordersNote())}</div>`;
+  borderTip.style.left = `${clientX + 14}px`;
+  borderTip.style.top = `${clientY + 14}px`;
+  borderTip.hidden = false;
+}
+let tipTimer = null;
+globeEl.addEventListener('pointermove', (ev) => {
+  if (ev.pointerType !== 'mouse' || ev.buttons) { borderTip.hidden = true; return; }
+  if (ev.target.closest('.marker, .step-marker')) { borderTip.hidden = true; return; }
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => showBorderTip(ev.clientX, ev.clientY), 60);
+});
+globeEl.addEventListener('pointerleave', () => { clearTimeout(tipTimer); borderTip.hidden = true; });
+// スマホ: 軽くタップしたら国名を数秒出す
+let downAt = null;
+globeEl.addEventListener('pointerdown', (ev) => { downAt = { x: ev.clientX, y: ev.clientY, t: Date.now() }; });
+globeEl.addEventListener('pointerup', (ev) => {
+  if (ev.pointerType === 'mouse' || !downAt) return;
+  if (Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) < 8 && Date.now() - downAt.t < 400) {
+    showBorderTip(ev.clientX, ev.clientY);
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => { borderTip.hidden = true; }, 2500);
+  }
+});
+function bordersNote() {
+  return borders.mapYear == null ? '' : `国境：${formatYear(borders.mapYear)}ごろの地図（おおよそ）`;
+}
+// いまの年に一番近い（それ以前の）地図を選ぶ
+function borderYearFor(y) {
+  let best = borders.years[0];
+  for (const m of borders.years) if (m <= y) best = m;
+  return best;
+}
+// 国名を置く場所（いちばん大きな輪の重心）と大きさを前もって計算する
+function prepBorders(feats) {
+  for (const f of feats) {
+    const polys = f.g.type === 'Polygon' ? [f.g.coordinates] : f.g.coordinates;
+    let best = null;
+    let total = 0;
+    for (const poly of polys) {
+      const ring = poly[0];
+      let a = 0, cx = 0, cy = 0;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const cr = ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+        a += cr; cx += (ring[j][0] + ring[i][0]) * cr; cy += (ring[j][1] + ring[i][1]) * cr;
+      }
+      a /= 2;
+      const area = Math.abs(a) * Math.cos(toRad(ring[0][1]));
+      total += area;
+      if (a && (!best || area > best.area)) best = { area, lng: cx / (6 * a), lat: cy / (6 * a) };
+    }
+    f.area = total;
+    let x1 = 180, y1 = 90, x2 = -180, y2 = -90;
+    for (const poly of polys) for (const [x, y] of poly[0]) {
+      if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y;
+    }
+    f.bbox = [x1, y1, x2, y2];
+    f.lat = best ? best.lat : 0;
+    f.lng = best ? best.lng : 0;
+  }
+  return feats.sort((a, b) => b.area - a.area);
+}
+let borderReq = 0;
+async function updateBorders() {
+  const note = document.getElementById('borders-note');
+  if (!borders.on || !borders.years.length) {
+    borders.feats = [];
+    drawBorders([]);
+    note.textContent = '';
+    return;
+  }
+  const y = borderYearFor(state.year);
+  if (y === borders.mapYear) return;
+  const req = ++borderReq;
+  if (!borders.cache.has(y)) {
+    borders.cache.set(y, fetch(`${import.meta.env.BASE_URL}data/borders/${y}.json`).then((r) => r.json()).then(prepBorders));
+  }
+  let feats;
+  try { feats = await borders.cache.get(y); } catch { borders.cache.delete(y); return; }
+  if (req !== borderReq) return; // もっと新しい年に動いていたら捨てる
+  borders.mapYear = y;
+  borders.feats = feats;
+  drawBorders(feats);
+  note.textContent = bordersNote();
+  updateView();
+}
+document.getElementById('borders-toggle').addEventListener('click', (ev) => {
+  borders.on = !borders.on;
+  borders.mapYear = null;
+  ev.currentTarget.classList.toggle('on', borders.on);
+  updateBorders();
+  updateView();
+});
+
+// 国名のラベル（出来事の名前と重ならない、大きな国から順に）
+const countryCache = new Map();
+function countryMarkerFor(f) {
+  let wrap = countryCache.get(f);
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.className = 'marker-anchor';
+    const el = document.createElement('div');
+    el.className = 'country-label';
+    el.textContent = f.n;
+    wrap.appendChild(el);
+    countryCache.set(f, wrap);
+  }
+  return wrap;
+}
 
 // 縦長の画面では、地球儀が横にはみ出さないように少し遠くから見る
 function zoomK() {
@@ -348,7 +560,22 @@ function updateView() {
     boxes.push(box);
     labeled.push(e);
   }
-  globe.htmlElementsData(labeled);
+  // 空いた場所に国名を入れる
+  const countries = [];
+  if (borders.on && !state.selected) {
+    const maxC = isNarrow() ? 5 : 12;
+    for (const f of borders.feats) {
+      if (countries.length >= maxC || f.area < 2) break;
+      if (!inView(f) || /^[A-Za-z]/.test(f.n) && f.area < 60) continue; // 訳のない小さな地域は省く
+      const { x, y } = globe.getScreenCoords(f.lat, f.lng, 0.01);
+      const w = f.n.length * 12 + 8;
+      const box = { x1: x - w / 2, x2: x + w / 2, y1: y - 10, y2: y + 10 };
+      if (boxes.some((b) => box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1)) continue;
+      boxes.push(box);
+      countries.push(f);
+    }
+  }
+  globe.htmlElementsData([...labeled, ...countries]);
   for (const e of labeled) {
     const el = markerFor(e).firstChild;
     el.classList.toggle('selected', state.selected === e);
@@ -417,6 +644,7 @@ function update() {
   centuryLabel.textContent = formatCentury(state.year);
   updatePoints();
   updateView();
+  updateBorders();
 }
 
 // 地球儀を回したときはラベルと一覧だけ更新（間引く）
@@ -736,6 +964,7 @@ function renderPeoplePicker() {
 // ── 人物モード ──
 const personExit = document.getElementById('person-exit');
 function enterPerson(p) {
+  document.body.classList.add('person-mode');
   if (state.story) exitStory();
   if (state.pattern) exitPattern();
   searchInput.value = '';
@@ -761,6 +990,7 @@ function enterPerson(p) {
   }
 }
 function exitPerson() {
+  document.body.classList.remove('person-mode');
   state.person = null;
   personExit.hidden = true;
   update();
@@ -993,6 +1223,10 @@ searchInput.addEventListener('focus', () => panelEl.classList.add('open'));
 
 // ── 読み込み ──
 async function init() {
+  fetch(`${import.meta.env.BASE_URL}data/borders/index.json`).then((r) => r.json()).then((ys) => {
+    borders.years = ys;
+    updateBorders();
+  }).catch(() => {});
   const curated = CURATED.map(normalizeCurated);
   EVENTS = mergeEvents(curated, []);
   update();

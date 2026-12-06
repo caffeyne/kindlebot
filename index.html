@@ -22,9 +22,9 @@
 
   <section id="story" hidden>
     <div class="story-head">
-      <span id="story-title"></span>
+      <span class="kind">ストーリー</span><span id="story-title"></span>
       <span id="story-count" class="muted"></span>
-      <button id="story-exit" aria-label="ストーリーを終わる">×</button>
+      <button id="story-exit" class="close-btn" aria-label="ストーリーを終わる">×</button>
     </div>
     <div id="story-dots"></div>
     <div id="story-year"></div>
@@ -38,8 +38,8 @@
 
   <section id="pattern" hidden>
     <div class="story-head pattern-head">
-      <span>歴史のパターン</span>
-      <button id="pattern-exit" aria-label="パターンを終わる">×</button>
+      <span class="kind">パターン</span>
+      <button id="pattern-exit" class="close-btn" aria-label="パターンを終わる">×</button>
     </div>
     <h2 id="pattern-title"></h2>
     <div id="pattern-traits"></div>
@@ -53,7 +53,7 @@
     <div class="picker-box">
       <div class="picker-head">
         <h2>パターンで考える</h2>
-        <button id="pattern-picker-close" aria-label="閉じる">×</button>
+        <button id="pattern-picker-close" class="close-btn" aria-label="閉じる">×</button>
       </div>
       <p class="muted">時代も場所も違うのに、人間は何度も同じような動き方をします。その「型」と、型どおりにならなかった例を地球儀の上で見比べます。</p>
       <div id="pattern-list"></div>
@@ -65,7 +65,7 @@
       <div class="picker-head">
         <h2 id="daily-date"></h2>
         <span id="daily-streak"></span>
-        <button id="daily-close" aria-label="閉じる">×</button>
+        <button id="daily-close" class="close-btn" aria-label="閉じる">×</button>
       </div>
       <div id="daily-pattern" class="muted"></div>
       <h3 id="daily-case"></h3>
@@ -79,7 +79,7 @@
     <div class="picker-box">
       <div class="picker-head">
         <h2>人物でたどる</h2>
-        <button id="people-picker-close" aria-label="閉じる">×</button>
+        <button id="people-picker-close" class="close-btn" aria-label="閉じる">×</button>
       </div>
       <p class="muted">人物を選ぶと、その人の一生で起きた出来事を地球儀の上で年代順に線で結びます。検索欄に名前を入れても探せます。</p>
       <div id="people-list"></div>
@@ -90,7 +90,7 @@
     <div class="picker-box">
       <div class="picker-head">
         <h2>ストーリーで学ぶ</h2>
-        <button id="story-picker-close" aria-label="閉じる">×</button>
+        <button id="story-picker-close" class="close-btn" aria-label="閉じる">×</button>
       </div>
       <p class="muted">テーマを選ぶと、地球儀が出来事から出来事へ移動しながら「なぜ次にこれが起きたのか」を解説します。</p>
       <div id="story-list"></div>
@@ -108,7 +108,7 @@
   </aside>
 
   <section id="detail" hidden>
-    <button id="detail-close" aria-label="閉じる">×</button>
+    <button id="detail-close" class="close-btn" aria-label="閉じる">×</button>
     <div id="detail-meta" class="muted"></div>
     <h2 id="detail-title"></h2>
     <p id="detail-desc"></p>
@@ -127,6 +127,8 @@
       <div class="year-display">
         <span id="year-label"></span>
         <span id="century-label" class="muted"></span>
+        <button id="borders-toggle" class="on" title="年代ごとの国境を表示 / 非表示">国境</button>
+        <span id="borders-note" class="muted"></span>
       </div>
       <div class="controls">
         <button data-step="-100">−100</button>

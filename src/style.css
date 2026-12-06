@@ -327,3 +327,116 @@ body.pattern-mode #title #legend, body.pattern-mode .mode-buttons { display: non
 @media (max-width: 760px) {
   #pattern { top: auto; left: 8px; right: 8px; bottom: calc(var(--tl, 120px) + 8px); width: auto; max-height: 42vh; padding: 12px 14px; }
 }
+
+/* ── 国境 ── */
+#borders-toggle { margin-left: 10px; font-size: 12px; padding: 2px 9px; opacity: 0.6; vertical-align: 4px; }
+#borders-toggle.on { opacity: 1; border-color: rgba(255, 255, 255, 0.5); }
+#borders-note { font-size: 11px; margin-left: 6px; vertical-align: 4px; }
+.country-label {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+  white-space: nowrap; pointer-events: none;
+  font-size: 12px; letter-spacing: 0.15em; color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 0 3px #000, 0 0 6px #000;
+}
+@media (max-width: 760px) {
+  #borders-note { display: none; }
+  .country-label { font-size: 11px; }
+}
+.border-tip {
+  position: fixed; z-index: 15; pointer-events: none;
+  padding: 4px 8px; font-size: 13px; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.8); border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.border-tip[hidden] { display: none; }
+
+/* ════ 見た目の統一 ════
+   モードごとに1色（--accent）を決め、ボタン・選択画面・カード・地球儀の印を同じ形で色だけ変える */
+:root { --accent: #ffca28; --card-bg: rgba(12, 17, 26, 0.95); --line: rgba(255, 255, 255, 0.12); }
+#story-open, #story-picker, #story, body.story-mode { --accent: #ffca28; }
+#people-open, #people-picker, body.person-mode #panel { --accent: #ce93d8; }
+#pattern-open, #pattern-picker, #pattern, body.pattern-mode { --accent: #81d4fa; }
+#daily-open, #daily { --accent: #a5d6a7; }
+
+/* モードボタン: 4つとも同じ形。色は左の丸印だけ */
+.mode-buttons button {
+  display: flex; align-items: center; gap: 7px;
+  padding: 6px 13px; font-weight: 600; font-size: 14px;
+  color: #e8eef5; background: var(--card-bg);
+  border: 1px solid var(--line); border-radius: 999px;
+}
+.mode-buttons button::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none;
+}
+.mode-buttons button:hover { background: rgba(30, 40, 56, 0.95); border-color: var(--accent); }
+
+/* カード（ストーリー・パターン・詳細・一覧）: 同じ地の色、上にモード色の帯 */
+#story, #pattern, #detail, #panel {
+  background: var(--card-bg);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: 14px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+#detail, #panel { --accent: rgba(255, 255, 255, 0.28); }
+body.person-mode #panel { --accent: #ce93d8; }
+
+/* カードの見出し行: 種類（色つき・小さく）＋ 題名 ＋ 閉じる */
+.story-head, .pattern-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #c8d3df; }
+.kind { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; padding: 1px 8px; border: 1px solid var(--accent); border-radius: 999px; flex: none; }
+#story-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#story-count { margin-left: auto; color: #9fb0c3; font-weight: 400; }
+.pattern-head .close-btn { margin-left: auto; }
+.close-btn {
+  width: 28px; height: 28px; padding: 0; flex: none;
+  display: inline-grid; place-items: center;
+  font-size: 16px; line-height: 1; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: #c8d3df;
+}
+.close-btn:hover { background: rgba(255, 255, 255, 0.15); }
+#detail-close { position: absolute; top: 10px; right: 10px; }
+
+/* 見出しの文字の大きさをそろえる */
+#story h2, #pattern-title, #detail h2 { font-size: 20px; line-height: 1.4; }
+#story-year, #pattern .case.current .case-year { color: var(--accent); }
+.detail-section h3, #pattern .detail-section h3 { color: var(--accent); font-size: 12px; letter-spacing: 0.06em; }
+#detail .detail-section h3 { color: #9fb0c3; }
+
+/* 主ボタン（次へ・詳しく見る）はモード色 */
+#story-next, #daily-go, .primary { background: var(--accent); color: #111; border: none; }
+#story-next:hover, #daily-go:hover { filter: brightness(1.1); background: var(--accent); }
+#story-dots button.done { background: color-mix(in srgb, var(--accent) 50%, transparent); }
+#story-dots button.current { background: var(--accent); }
+
+/* 地球儀上の番号つきの印もモード色 */
+.step-num { background: color-mix(in srgb, var(--accent) 60%, transparent); }
+.step-marker.current .step-num { background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+.step-marker.current .step-title { background: var(--accent); }
+.case.current { border-left-color: var(--accent); }
+.case.current .case-num { background: var(--accent); }
+.trait { background: color-mix(in srgb, var(--accent) 16%, transparent); color: #e8eef5; }
+.question p, .daily-q p { color: #fff; }
+
+/* 選択画面: 同じ箱、上にモード色の帯。項目は左にモード色の線 */
+.picker { backdrop-filter: blur(2px); }
+.picker-box { background: #101722; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; }
+.picker-head { gap: 10px; }
+.picker-head h2 { font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.picker-head h2::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.picker-box > p.muted { margin: 8px 0 4px; line-height: 1.7; }
+.story-item {
+  margin-top: 8px; padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px;
+}
+.story-item:hover { background: rgba(255, 255, 255, 0.1); }
+.story-item .muted { line-height: 1.6; }
+.picker-box h3 { color: var(--accent); font-size: 13px; letter-spacing: 0.06em; }
+
+/* 今日の問い */
+#daily-streak { color: var(--accent); }
+.daily-q { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* 人物モードの終了ボタン */
+#person-exit { border-color: var(--accent); color: var(--accent); }
+#story-open, #people-open, #pattern-open, #daily-open { background: var(--card-bg); color: #e8eef5; }
+#story-open:hover, #people-open:hover, #pattern-open:hover, #daily-open:hover { background: rgba(30, 40, 56, 0.95); }

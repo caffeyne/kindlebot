@@ -63,6 +63,7 @@ npm run dev
 - 出来事・つながり・人物のデータ: [Wikidata](https://www.wikidata.org/)（CC0）
 - 出来事の説明文: [ウィキペディア日本語版](https://ja.wikipedia.org/)（CC BY-SA 4.0）
 - ポッドキャスト情報: Apple Podcasts の検索結果
+- 年代ごとの国境: [historical-basemaps](https://github.com/aourednik/historical-basemaps)（GPL-3.0）を簡略化し国名を日本語化したもの。`public/data/borders/` のデータも GPL-3.0。作り方は `scripts/build_borders.py`
 
 - [globe.gl](https://github.com/vasturiano/globe.gl)（MIT）
 - 地球の画像: three-globe 同梱のサンプル画像（NASA Blue Marble ほか）
