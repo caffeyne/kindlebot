@@ -63,6 +63,7 @@ npm run dev
 - 出来事・つながり・人物のデータ: [Wikidata](https://www.wikidata.org/)（CC0）
 - 出来事の説明文: [ウィキペディア日本語版](https://ja.wikipedia.org/)（CC BY-SA 4.0）
 - ポッドキャスト情報: Apple Podcasts の検索結果
+- 漫画・アニメ・映画・ドラマ: 手作業で選んだ約60作品（`src/media.js`）と、Wikidata で出来事・人物が「主題」になっている作品（`scripts/fetch_media_wikidata.py` → `scripts/build_media.py`）
 - 年代ごとの国境: [historical-basemaps](https://github.com/aourednik/historical-basemaps)（GPL-3.0）を簡略化し国名を日本語化したもの。`public/data/borders/` のデータも GPL-3.0。作り方は `scripts/build_borders.py`
 
 - [globe.gl](https://github.com/vasturiano/globe.gl)（MIT）

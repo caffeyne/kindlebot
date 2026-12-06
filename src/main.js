@@ -4,6 +4,7 @@ import { EVENTS as CURATED, CATEGORIES } from './events.js';
 import { STORIES } from './stories.js';
 import { FAMOUS_PEOPLE } from './people.js';
 import { PATTERNS } from './patterns.js';
+import { MEDIA } from './media.js';
 
 const MIN_YEAR = -3200;
 const MAX_YEAR = 2026;
@@ -878,6 +879,10 @@ function renderDetailExtra(e) {
     box.appendChild(sec);
   }
 
+  // 漫画・アニメ・映画・ドラマ
+  const works = worksForEvent(e);
+  if (works.length) box.appendChild(worksSection(works));
+
   // 関連ポッドキャスト
   const eps = PODCASTS[`${e.year}|${e.title}`] || [];
   if (eps.length) {
@@ -921,6 +926,7 @@ function buildFamous() {
     const wiki = PEOPLE.find((p) => !p.mergedInto && p.b === fp.born && (normTitle(p.n).includes(core) || core.includes(normTitle(p.n))));
     if (wiki) {
       wiki.mergedInto = person;
+      person.q = wiki.q;
       for (const e of wiki.ev) {
         if (!ev.includes(e)) ev.push(e);
       }
@@ -963,6 +969,78 @@ function renderPeoplePicker() {
 
 // ── 人物モード ──
 const personExit = document.getElementById('person-exit');
+// ── 漫画・アニメ・映画・ドラマ ──
+// 手作業の作品（MEDIA）と、Wikidata で「主題」がその出来事・人物になっている作品（media.json）
+let WD_MEDIA = {};
+const mediaByEvent = new Map();
+const mediaByPerson = new Map();
+function linkMedia() {
+  mediaByEvent.clear();
+  mediaByPerson.clear();
+  const push = (map, key, w) => {
+    if (!map.has(key)) map.set(key, []);
+    if (!map.get(key).includes(w)) map.get(key).push(w);
+  };
+  for (const w of MEDIA) {
+    for (const [title, year] of w.ev) {
+      for (const e of EVENTS) if (e.title === title && Math.abs(e.year - year) <= 3) push(mediaByEvent, e, w);
+    }
+    for (const name of w.p || []) push(mediaByPerson, name, w);
+  }
+}
+function wikidataWorks(q) {
+  return (WD_MEDIA[q] || []).map(([t, k, y, w]) => ({ t, k, y, w, wd: true }));
+}
+// 手作業のものを先に、同じ題名は1つだけ
+function mergeWorks(...lists) {
+  const seen = new Set();
+  const out = [];
+  for (const w of lists.flat()) {
+    const key = normTitle(w.t.replace(/[（(].*?[）)]/g, ''));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(w);
+  }
+  return out;
+}
+function worksForEvent(e) {
+  return mergeWorks(mediaByEvent.get(e) || [], e.q ? wikidataWorks(e.q) : []).slice(0, 8);
+}
+function worksForPerson(p) {
+  return mergeWorks(mediaByPerson.get(p.n) || [], p.q ? wikidataWorks(p.q) : []).slice(0, 8);
+}
+function workUrl(w) {
+  if (w.wd && w.w) return `https://ja.wikipedia.org/wiki/${encodeURIComponent(w.w.replace(/ /g, '_'))}`;
+  return `https://ja.wikipedia.org/w/index.php?search=${encodeURIComponent(w.w || w.t)}`;
+}
+function worksSection(works) {
+  const sec = section('漫画・アニメ・映画・ドラマで学ぶ');
+  for (const w of works) {
+    const a = document.createElement('a');
+    a.className = 'episode work';
+    a.href = workUrl(w);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    const head = document.createElement('div');
+    const badge = document.createElement('span');
+    badge.className = 'work-kind';
+    badge.textContent = w.k;
+    const t = document.createElement('span');
+    t.textContent = w.t;
+    head.append(badge, t);
+    a.appendChild(head);
+    const m = document.createElement('small');
+    m.textContent = [w.y ? `${w.y}年` : '', w.by, w.n].filter(Boolean).join('・');
+    if (m.textContent) a.appendChild(m);
+    sec.appendChild(a);
+  }
+  const note = document.createElement('div');
+  note.className = 'muted work-note';
+  note.textContent = '作品は史実をもとにした創作で、脚色を含みます。リンク先はウィキペディアの作品紹介です。';
+  sec.appendChild(note);
+  return sec;
+}
+
 function enterPerson(p) {
   document.body.classList.add('person-mode');
   if (state.story) exitStory();
@@ -971,6 +1049,11 @@ function enterPerson(p) {
   state.query = '';
   state.person = p;
   personExit.hidden = false;
+  const pm = document.getElementById('person-media');
+  pm.replaceChildren();
+  const works = worksForPerson(p);
+  if (works.length) pm.appendChild(worksSection(works));
+  document.getElementById('person-media-box').hidden = !works.length;
   // 年代バーをその人が生きた時代の真ん中に合わせる
   if (p.ev.length) {
     const mid = Math.round((p.ev[0].year + p.ev[p.ev.length - 1].year) / 2);
@@ -993,6 +1076,7 @@ function exitPerson() {
   document.body.classList.remove('person-mode');
   state.person = null;
   personExit.hidden = true;
+  document.getElementById('person-media-box').hidden = true;
   update();
 }
 personExit.addEventListener('click', exitPerson);
@@ -1243,7 +1327,8 @@ async function init() {
   }
   // つながり・人物・ポッドキャスト（なくても動く）
   const load = (name) => fetch(`${import.meta.env.BASE_URL}data/${name}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const [rel, people, pods] = await Promise.all([load('relations.json'), load('people.json'), load('podcasts.json')]);
+  const [rel, people, pods, media] = await Promise.all([load('relations.json'), load('people.json'), load('podcasts.json'), load('media.json')]);
+  WD_MEDIA = media || {};
   RELATIONS = rel || {};
   PODCASTS = pods || {};
   PEOPLE = (people || []).map((p) => ({ ...p, ev: p.ev.map((q) => byQ.get(q)).filter(Boolean).sort((a, b) => a.year - b.year) }))
@@ -1258,6 +1343,7 @@ async function init() {
     }
   }
   for (const list of peopleByEvent.values()) list.sort((a, b) => b.i - a.i);
+  linkMedia();
   renderPeoplePicker();
   if (state.selected) select(state.selected, { fly: false });
 }

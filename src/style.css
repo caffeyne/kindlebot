@@ -440,3 +440,16 @@ body.person-mode #panel { --accent: #ce93d8; }
 #person-exit { border-color: var(--accent); color: var(--accent); }
 #story-open, #people-open, #pattern-open, #daily-open { background: var(--card-bg); color: #e8eef5; }
 #story-open:hover, #people-open:hover, #pattern-open:hover, #daily-open:hover { background: rgba(30, 40, 56, 0.95); }
+
+/* ── 漫画・アニメ・映画・ドラマ ── */
+.work div { display: flex; align-items: baseline; gap: 6px; }
+.work-kind {
+  flex: none; font-size: 10px; padding: 1px 6px; border-radius: 4px;
+  background: rgba(255, 138, 101, 0.18); color: #ffab91; font-weight: 600;
+}
+.work-note { font-size: 11px; margin-top: 4px; }
+#person-media-box { margin-top: 8px; font-size: 13px; }
+#person-media-box summary { cursor: pointer; color: #ce93d8; }
+#person-media-box .detail-section { border-top: none; margin-top: 4px; padding-top: 0; }
+#person-media-box .detail-section h3 { display: none; }
+#person-media { max-height: 32vh; overflow-y: auto; }
