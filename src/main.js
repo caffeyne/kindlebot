@@ -1,5 +1,6 @@
 import Globe from 'globe.gl';
 import { EVENTS as CURATED, CATEGORIES } from './events.js';
+import { STORIES } from './stories.js';
 
 const MIN_YEAR = -3200;
 const MAX_YEAR = 2026;
@@ -15,11 +16,29 @@ const state = {
   selected: null,
   hiddenCats: new Set(),
   query: '',
+  person: null, // 人物モード: { q, n, d, b, x, ev: [出来事] }
+  story: null, // ストーリーモード: { s: ストーリー, i: いまのステップ番号 }
 };
+
+// つながりの種類（relations.json のキー）
+const REL_TYPES = [
+  { key: 'c', label: '原因', color: '#ff8a65' },
+  { key: 'e', label: '結果・影響', color: '#66bb6a' },
+  { key: 'p', label: 'これを含む大きな出来事', color: '#4fc3f7' },
+  { key: 's', label: 'この中の出来事', color: '#4fc3f7' },
+  { key: 'b', label: '前の出来事', color: '#ce93d8' },
+  { key: 'a', label: '次の出来事', color: '#ce93d8' },
+];
+const MAX_REL_SHOWN = 12; // 1種類あたりカードに出す最大数
 
 // ── データ ──
 // 手作業でまとめた出来事（重要度を最大にする）と、Wikidata/Wikipedia から集めた出来事をまとめる
 let EVENTS = [];
+let byQ = new Map(); // Wikidata ID → 出来事
+let RELATIONS = {}; // Wikidata ID → { c: [...], e: [...], ... }
+let PEOPLE = []; // 人物
+let peopleByEvent = new Map(); // Wikidata ID → [人物]
+let PODCASTS = {}; // "年|題名" → [エピソード]
 
 function normalizeCurated(e) {
   return {
@@ -30,7 +49,7 @@ function normalizeCurated(e) {
 function normalizeWiki(e) {
   return {
     year: e.y, endYear: e.e ?? null, approx: !!e.a, title: e.t, desc: e.d || '',
-    lat: e.la, lng: e.ln, cat: e.c, imp: e.i, wiki: e.w || e.t, rough: !!e.r, curated: false,
+    lat: e.la, lng: e.ln, cat: e.c, imp: e.i, wiki: e.w || e.t, rough: !!e.r, curated: false, q: e.q,
   };
 }
 
@@ -44,6 +63,7 @@ function mergeEvents(curated, wiki) {
     );
     if (dup) {
       if (!dup.wiki) dup.wiki = w.wiki;
+      if (!dup.q) dup.q = w.q; // つながり・人物のデータを使えるようにする
       continue;
     }
     result.push(w);
@@ -98,9 +118,10 @@ const globe = new Globe(globeEl)
   .pointLat('lat')
   .pointLng('lng')
   .pointAltitude(0.004)
-  .pointRadius((e) => (state.selected === e ? 0.6 : 0.14 + 0.3 * Math.min(1, Math.log10(e.imp) / Math.log10(300))))
+  .pointRadius((e) => (state.selected === e ? 0.6 : (related.has(e) ? 0.4 : 0.14 + 0.3 * Math.min(1, Math.log10(e.imp) / Math.log10(300)))))
   .pointColor((e) => {
     if (state.selected === e) return '#ffffff';
+    if (related.has(e) || state.person) return CATEGORIES[e.cat].color;
     const d = yearDistance(e, state.year);
     return hexToRgba(CATEGORIES[e.cat].color, 1 - 0.7 * (d / Math.max(1, state.window)));
   })
@@ -114,6 +135,14 @@ const globe = new Globe(globeEl)
   .htmlAltitude(0.01)
   .htmlTransitionDuration(0)
   .htmlElement((e) => markerFor(e))
+  // つながりの線
+  .arcColor('color')
+  .arcStroke(0.5)
+  .arcDashLength(0.5)
+  .arcDashGap(0.15)
+  .arcDashAnimateTime(2500)
+  .arcsTransitionDuration(0)
+  .arcLabel('label')
   // 選んだ出来事の波紋
   .ringLat('lat')
   .ringLng('lng')
@@ -173,26 +202,69 @@ const listEl = document.getElementById('list');
 const countEl = document.getElementById('count');
 
 let active = [];
+let related = new Map(); // 選んだ出来事とつながっている出来事 → つながりの種類
+
+function relatedOf(e) {
+  const out = new Map();
+  const rel = e && e.q ? RELATIONS[e.q] : null;
+  if (!rel) return out;
+  for (const t of REL_TYPES) {
+    for (const q of rel[t.key] || []) {
+      const o = byQ.get(q);
+      if (o && o !== e && !out.has(o)) out.set(o, t);
+    }
+  }
+  return out;
+}
 
 function updatePoints() {
-  active = activeEvents();
-  // 選択中は一番上に描く
-  globe.pointsData(state.selected ? [...active.filter((e) => e !== state.selected), ...(active.includes(state.selected) ? [state.selected] : [])] : active);
-  globe.ringsData(state.selected && active.includes(state.selected) ? [state.selected] : []);
+  active = state.person ? state.person.ev.filter((e) => !state.hiddenCats.has(e.cat)) : activeEvents();
+  related = state.person ? new Map() : relatedOf(state.selected);
+  // 範囲外でも、つながっている出来事と選択中の出来事は表示する（選択中は一番上に描く）
+  const base = active.filter((e) => e !== state.selected && !related.has(e));
+  const pts = [...base, ...related.keys()];
+  if (state.selected) pts.push(state.selected);
+  globe.pointsData(pts);
+
+  // 線: 人物モードでは年代順に結ぶ。通常は選んだ出来事からつながっている出来事へ
+  let arcs = [];
+  if (state.person) {
+    const ev = state.person.ev;
+    for (let i = 1; i < ev.length; i++) {
+      arcs.push({ startLat: ev[i - 1].lat, startLng: ev[i - 1].lng, endLat: ev[i].lat, endLng: ev[i].lng, color: ['#ffca28', '#ffca28'], label: `${escapeHtml(ev[i - 1].title)} → ${escapeHtml(ev[i].title)}` });
+    }
+  } else if (state.selected) {
+    const sel = state.selected;
+    arcs = [...related].slice(0, 40).map(([o, t]) => ({
+      startLat: sel.lat, startLng: sel.lng, endLat: o.lat, endLng: o.lng,
+      color: [hexToRgba(t.color, 0.35), t.color],
+      label: `${t.label}: ${escapeHtml(o.title)}`,
+    }));
+  }
+  globe.arcsData(arcs);
+
+  const rings = [];
+  if (state.selected) rings.push(state.selected);
+  if (state.story) rings.push(state.story.s.steps[state.story.i]);
+  globe.ringsData(rings);
 }
 
 // 見えている側の出来事（ラベルと一覧）を更新
 function updateView() {
-  const visible = active.filter(inViewFilter());
+  const inView = inViewFilter();
+  const visible = active.filter(inView);
 
-  // ラベル: 選択中 → 重要度の高い順に、画面上で重ならないものだけ MAX_LABELS 件まで
-  const candidates = [...visible].sort((a, b) => b.imp - a.imp);
-  if (state.selected && visible.includes(state.selected)) candidates.unshift(state.selected);
+  // ラベル: 選択中 → つながり → 重要度の高い順に、画面上で重ならないものだけ MAX_LABELS 件まで
+  const candidates = [
+    ...(state.selected ? [state.selected] : []),
+    ...[...related.keys()].filter(inView).sort((a, b) => b.imp - a.imp),
+    ...[...visible].sort((a, b) => b.imp - a.imp),
+  ];
   const labeled = [];
   const boxes = [];
   for (const e of candidates) {
     if (labeled.length >= MAX_LABELS) break;
-    if (labeled.includes(e)) continue;
+    if (labeled.includes(e) || !inView(e)) continue;
     const { x, y } = globe.getScreenCoords(e.lat, e.lng, 0.01);
     const box = { x1: x, x2: x + 18 + e.title.length * 12, y1: y - 11, y2: y + 11 };
     if (boxes.some((b) => box.x1 < b.x2 && box.x2 > b.x1 && box.y1 < b.y2 && box.y2 > b.y1)) continue;
@@ -203,18 +275,40 @@ function updateView() {
   for (const e of labeled) {
     const el = markerFor(e).firstChild;
     el.classList.toggle('selected', state.selected === e);
-    el.style.opacity = String(1 - 0.6 * (yearDistance(e, state.year) / Math.max(1, state.window)));
+    el.classList.toggle('related', related.has(e));
+    const fade = state.person || related.has(e) ? 0 : 0.6 * (yearDistance(e, state.year) / Math.max(1, state.window));
+    el.style.opacity = String(1 - fade);
   }
 
   if (state.query) return; // 検索中は一覧を検索結果のままにする
+  if (state.person) {
+    const p = state.person;
+    countEl.textContent = `人物: ${p.n}${lifeSpan(p)}　関わった出来事 ${p.ev.length}件`;
+    renderList(p.ev, 'この人物の出来事はありません。');
+    return;
+  }
   visible.sort((a, b) => a.year - b.year || b.imp - a.imp);
   countEl.textContent = `${formatYear(state.year - state.window)} 〜 ${formatYear(state.year + state.window)}　${visible.length}件（地球全体 ${active.length}件）`;
   renderList(visible, 'この範囲・この視点には出来事がありません。年を動かすか、地球儀を回してみてください。');
 }
 
-function renderList(events, emptyText) {
+function lifeSpan(p) {
+  if (p.b == null && p.x == null) return '';
+  return `（${p.b != null ? formatYear(p.b).replace('年', '') : '?'}〜${p.x != null ? formatYear(p.x).replace('年', '') : ''}）`;
+}
+
+function renderList(events, emptyText, people = []) {
   listEl.replaceChildren();
-  if (events.length === 0) {
+  for (const p of people.slice(0, 20)) {
+    const li = document.createElement('li');
+    li.className = 'person-row';
+    li.innerHTML = '<span class="person-badge">人物</span><div><div class="ev-year"></div><div class="ev-title"></div></div>';
+    li.querySelector('.ev-year').textContent = `${lifeSpan(p).replace(/[（）]/g, '')}　出来事 ${p.ev.length}件`;
+    li.querySelector('.ev-title').textContent = p.n;
+    li.addEventListener('click', () => enterPerson(p));
+    listEl.appendChild(li);
+  }
+  if (events.length === 0 && people.length === 0) {
     const li = document.createElement('li');
     li.className = 'empty';
     li.textContent = emptyText;
@@ -228,10 +322,7 @@ function renderList(events, emptyText) {
     li.innerHTML = `<span class="dot" style="background:${CATEGORIES[e.cat].color}"></span><div><div class="ev-year"></div><div class="ev-title"></div></div>`;
     li.querySelector('.ev-year').textContent = formatEventYear(e);
     li.querySelector('.ev-title').textContent = e.title;
-    li.addEventListener('click', () => {
-      if (yearDistance(e, state.year) > state.window) state.year = e.year; // 検索結果から選んだときはその年へ
-      select(e, { fly: true });
-    });
+    li.addEventListener('click', () => goTo(e));
     frag.appendChild(li);
   }
   if (events.length > MAX_LIST) {
@@ -337,8 +428,9 @@ searchInput.addEventListener('input', () => {
   const q = state.query.toLowerCase();
   const hits = EVENTS.filter((e) => !state.hiddenCats.has(e.cat) && (e.title.toLowerCase().includes(q) || e.desc.toLowerCase().includes(q)))
     .sort((a, b) => a.year - b.year);
-  countEl.textContent = `「${state.query}」の検索結果 ${hits.length}件（全時代）`;
-  renderList(hits, '見つかりませんでした。');
+  const peopleHits = PEOPLE.filter((p) => p.n.toLowerCase().includes(q)).sort((a, b) => b.i - a.i);
+  countEl.textContent = `「${state.query}」の検索結果 ${hits.length}件（全時代）${peopleHits.length ? `・人物 ${peopleHits.length}人` : ''}`;
+  renderList(hits, '見つかりませんでした。', peopleHits);
 });
 
 // ── 選択と詳細 ──
@@ -359,7 +451,9 @@ function select(e, { fly }) {
     document.getElementById('detail-youtube').href = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${q} 解説`)}`;
     document.getElementById('detail-apple').href = `https://podcasts.apple.com/jp/search?term=${encodeURIComponent(q)}`;
     document.getElementById('detail-spotify').href = `https://open.spotify.com/search/${encodeURIComponent(q)}/episodes`;
+    renderDetailExtra(e);
     detailEl.hidden = false;
+    detailEl.scrollTop = 0;
     if (fly) {
       const alt = Math.min(globe.pointOfView().altitude, 1.8);
       globe.pointOfView({ lat: e.lat, lng: e.lng, altitude: alt }, 1000);
@@ -371,6 +465,205 @@ function select(e, { fly }) {
   if (state.query) searchInput.dispatchEvent(new Event('input'));
 }
 document.getElementById('detail-close').addEventListener('click', () => select(null, {}));
+
+// 範囲外の出来事を選ぶときは、その年へ移動してから選ぶ
+function goTo(e) {
+  if (!state.person && yearDistance(e, state.year) > state.window) state.year = e.year;
+  select(e, { fly: true });
+}
+
+function chip(text, sub, onClick, color) {
+  const b = document.createElement('button');
+  b.className = 'chip';
+  if (color) b.style.borderLeftColor = color;
+  const t = document.createElement('span');
+  t.textContent = text;
+  b.appendChild(t);
+  if (sub) {
+    const s2 = document.createElement('small');
+    s2.textContent = sub;
+    b.appendChild(s2);
+  }
+  b.addEventListener('click', onClick);
+  return b;
+}
+function section(title) {
+  const sec = document.createElement('div');
+  sec.className = 'detail-section';
+  const h = document.createElement('h3');
+  h.textContent = title;
+  sec.appendChild(h);
+  return sec;
+}
+
+// 詳細カードの下半分: つながり・人物・同じ頃の世界・ポッドキャスト
+function renderDetailExtra(e) {
+  const box = document.getElementById('detail-extra');
+  box.replaceChildren();
+
+  // つながり
+  const rel = e.q ? RELATIONS[e.q] : null;
+  if (rel) {
+    const sec = section('つながり');
+    for (const t of REL_TYPES) {
+      const items = (rel[t.key] || []).map((q) => byQ.get(q)).filter((o) => o && o !== e).sort((a, b) => b.imp - a.imp);
+      if (!items.length) continue;
+      const row = document.createElement('div');
+      row.className = 'rel-row';
+      const lab = document.createElement('div');
+      lab.className = 'rel-label';
+      lab.style.color = t.color;
+      lab.textContent = t.label;
+      row.appendChild(lab);
+      const wrap = document.createElement('div');
+      wrap.className = 'chips';
+      for (const o of items.slice(0, MAX_REL_SHOWN).sort((a, b) => a.year - b.year)) {
+        wrap.appendChild(chip(o.title, formatEventYear(o), () => goTo(o), t.color));
+      }
+      if (items.length > MAX_REL_SHOWN) {
+        const more = document.createElement('span');
+        more.className = 'muted';
+        more.textContent = `ほか${items.length - MAX_REL_SHOWN}件`;
+        wrap.appendChild(more);
+      }
+      row.appendChild(wrap);
+      sec.appendChild(row);
+    }
+    if (sec.childNodes.length > 1) box.appendChild(sec);
+  }
+
+  // 関わった人物
+  const people = e.q ? peopleByEvent.get(e.q) || [] : [];
+  if (people.length) {
+    const sec = section('関わった人物');
+    const wrap = document.createElement('div');
+    wrap.className = 'chips';
+    for (const p of people.slice(0, 10)) {
+      wrap.appendChild(chip(p.n, `${p.ev.length}件の出来事`, () => enterPerson(p), '#ffca28'));
+    }
+    sec.appendChild(wrap);
+    box.appendChild(sec);
+  }
+
+  // その頃、世界では（同じ時期に、遠く離れた場所で起きた出来事）
+  const relMap = relatedOf(e);
+  const meanwhile = EVENTS.filter(
+    (o) => o !== e && !relMap.has(o) && yearDistance(o, e.year) <= 2 &&
+      angularDistance(e.lat, e.lng, o.lat, o.lng) > 0.25,
+  ).sort((a, b) => b.imp - a.imp).slice(0, 5).sort((a, b) => a.year - b.year);
+  if (meanwhile.length) {
+    const sec = section('その頃、世界では');
+    const wrap = document.createElement('div');
+    wrap.className = 'chips';
+    for (const o of meanwhile) wrap.appendChild(chip(o.title, formatEventYear(o), () => goTo(o), CATEGORIES[o.cat].color));
+    sec.appendChild(wrap);
+    box.appendChild(sec);
+  }
+
+  // 関連ポッドキャスト
+  const eps = PODCASTS[`${e.year}|${e.title}`] || [];
+  if (eps.length) {
+    const sec = section('関連ポッドキャスト');
+    for (const ep of eps) {
+      const a = document.createElement('a');
+      a.className = 'episode';
+      a.href = ep.u;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      const t = document.createElement('div');
+      t.textContent = ep.n;
+      const m = document.createElement('small');
+      m.textContent = [ep.c, ep.d, ep.m ? `${ep.m}分` : ''].filter(Boolean).join('・');
+      a.append(t, m);
+      sec.appendChild(a);
+    }
+    box.appendChild(sec);
+  }
+}
+
+// ── 人物モード ──
+const personExit = document.getElementById('person-exit');
+function enterPerson(p) {
+  if (state.story) exitStory();
+  searchInput.value = '';
+  state.query = '';
+  state.person = p;
+  personExit.hidden = false;
+  state.selected = null;
+  detailEl.hidden = true;
+  update();
+  // 出来事全体が見える位置へ
+  if (p.ev.length) {
+    const lat = p.ev.reduce((s2, e) => s2 + e.lat, 0) / p.ev.length;
+    const lng = Math.atan2(
+      p.ev.reduce((s2, e) => s2 + Math.sin(toRad(e.lng)), 0),
+      p.ev.reduce((s2, e) => s2 + Math.cos(toRad(e.lng)), 0),
+    ) * 180 / Math.PI;
+    globe.pointOfView({ lat, lng, altitude: 1.8 }, 1000);
+  }
+}
+function exitPerson() {
+  state.person = null;
+  personExit.hidden = true;
+  update();
+}
+personExit.addEventListener('click', exitPerson);
+
+// ── ストーリーモード ──
+const storyEl = document.getElementById('story');
+const pickerEl = document.getElementById('story-picker');
+document.getElementById('story-open').addEventListener('click', () => { pickerEl.hidden = false; });
+document.getElementById('story-picker-close').addEventListener('click', () => { pickerEl.hidden = true; });
+const pickerList = document.getElementById('story-list');
+for (const st of STORIES) {
+  const b = document.createElement('button');
+  b.className = 'story-item';
+  const t = document.createElement('div');
+  t.className = 'story-item-title';
+  t.textContent = st.title;
+  const sm = document.createElement('div');
+  sm.className = 'muted';
+  sm.textContent = `${st.summary}（${st.steps.length}ステップ・${formatYear(st.steps[0].year)}〜${formatYear(st.steps[st.steps.length - 1].year)}）`;
+  b.append(t, sm);
+  b.addEventListener('click', () => startStory(st));
+  pickerList.appendChild(b);
+}
+function startStory(st) {
+  pickerEl.hidden = true;
+  if (state.person) exitPerson();
+  if (state.playing) togglePlay();
+  state.story = { s: st, i: 0 };
+  storyEl.hidden = false;
+  showStep();
+}
+function showStep() {
+  const { s: st, i } = state.story;
+  const step = st.steps[i];
+  document.getElementById('story-title').textContent = st.title;
+  document.getElementById('story-count').textContent = `${i + 1} / ${st.steps.length}`;
+  document.getElementById('story-year').textContent = formatYear(step.year);
+  document.getElementById('story-step-title').textContent = step.title;
+  document.getElementById('story-text').textContent = step.text;
+  document.getElementById('story-prev').disabled = i === 0;
+  document.getElementById('story-next').textContent = i === st.steps.length - 1 ? '終わる' : '次へ →';
+  state.selected = null;
+  detailEl.hidden = true;
+  state.year = step.year;
+  update();
+  globe.pointOfView({ lat: step.lat, lng: step.lng, altitude: step.alt ?? st.alt ?? 1.6 }, 1500);
+}
+function exitStory() {
+  state.story = null;
+  storyEl.hidden = true;
+  update();
+}
+document.getElementById('story-prev').addEventListener('click', () => {
+  if (state.story.i > 0) { state.story.i--; showStep(); }
+});
+document.getElementById('story-next').addEventListener('click', () => {
+  if (state.story.i < state.story.s.steps.length - 1) { state.story.i++; showStep(); } else exitStory();
+});
+document.getElementById('story-exit').addEventListener('click', exitStory);
 
 // ── 凡例（クリックでカテゴリの表示/非表示） ──
 const legendEl = document.getElementById('legend');
@@ -399,10 +692,27 @@ async function init() {
     if (!res.ok) throw new Error(res.statusText);
     const wiki = (await res.json()).map(normalizeWiki);
     EVENTS = mergeEvents(curated, wiki);
+    byQ = new Map(EVENTS.filter((e) => e.q).map((e) => [e.q, e]));
     document.getElementById('total').textContent = `${EVENTS.length.toLocaleString()}件の出来事`;
     update();
   } catch (err) {
     console.warn('Wikipedia由来のデータを読み込めませんでした', err);
   }
+  // つながり・人物・ポッドキャスト（なくても動く）
+  const load = (name) => fetch(`${import.meta.env.BASE_URL}data/${name}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [rel, people, pods] = await Promise.all([load('relations.json'), load('people.json'), load('podcasts.json')]);
+  RELATIONS = rel || {};
+  PODCASTS = pods || {};
+  PEOPLE = (people || []).map((p) => ({ ...p, ev: p.ev.map((q) => byQ.get(q)).filter(Boolean).sort((a, b) => a.year - b.year) }))
+    .filter((p) => p.ev.length > 0);
+  peopleByEvent = new Map();
+  for (const p of PEOPLE) {
+    for (const e of p.ev) {
+      if (!peopleByEvent.has(e.q)) peopleByEvent.set(e.q, []);
+      peopleByEvent.get(e.q).push(p);
+    }
+  }
+  for (const list of peopleByEvent.values()) list.sort((a, b) => b.i - a.i);
+  if (state.selected) select(state.selected, { fly: false });
 }
 init();

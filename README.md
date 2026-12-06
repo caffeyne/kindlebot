@@ -29,6 +29,22 @@ npm run dev
 | 地図上の点・一覧の項目をクリック | 出来事の説明を表示 |
 | 左上の凡例をクリック | カテゴリごとに表示/非表示 |
 
+## 学び方
+
+- **つながり**: 出来事を選ぶと「原因」「結果・影響」「これを含む大きな出来事」「この中の出来事」「前・次の出来事」が表示され、地球儀に線が引かれます（Wikidata の関係データ）
+- **関わった人物**: 人物を選ぶ（または検索する）と、その人が関わった出来事を年代順に線で結びます
+- **その頃、世界では**: 同じ時期に世界の別の場所で起きていた出来事を表示します
+- **ストーリーで学ぶ**: テーマごとに出来事をたどりながら「なぜ次にこれが起きたのか」を解説します（`src/stories.js`）
+- **関連ポッドキャスト**: 主な出来事について、Apple Podcasts のエピソードへのリンクを表示します
+
+## データの作り方
+
+`scripts/` に、Wikidata・Wikipedia・Apple Podcasts から集めたデータを `public/data/` の JSON に変換するスクリプトがあります。
+
+- `build_wiki_events.py` … 出来事（場所と年があるもの）と Wikipedia 冒頭文
+- `build_relations.py` … 出来事どうしのつながりと人物
+- `build_podcasts.py` … 関連ポッドキャスト
+
 ## 出来事を追加する
 
 `src/events.js` の `EVENTS` に1行追加するだけです。
@@ -42,7 +58,11 @@ npm run dev
 - `approx: true`: 年代が推定のとき「頃」と表示（任意）
 - `cat`: `politics` / `war` / `culture` / `science` / `explore` / `disaster`
 
-## 使っているもの
+## 出典・使っているもの
+
+- 出来事・つながり・人物のデータ: [Wikidata](https://www.wikidata.org/)（CC0）
+- 出来事の説明文: [ウィキペディア日本語版](https://ja.wikipedia.org/)（CC BY-SA 4.0）
+- ポッドキャスト情報: Apple Podcasts の検索結果
 
 - [globe.gl](https://github.com/vasturiano/globe.gl)（MIT）
 - 地球の画像: three-globe 同梱のサンプル画像（NASA Blue Marble ほか）

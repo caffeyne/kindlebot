@@ -9,6 +9,7 @@
 """
 
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -43,6 +44,18 @@ def parse_year(value):
     m = re.match(r'^(-?)(\d+)-', value)
     y = int(m.group(2)) * (-1 if m.group(1) else 1)
     return y if y > 0 else y - 1
+
+
+def _dist(a, b):
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * math.asin(min(1, math.sqrt(h)))
+
+
+def medoid(points):
+    """場所が複数あるときは、ほかの場所との距離の合計が一番小さい「代表的な場所」を選ぶ。"""
+    points = sorted(points)
+    return min(points, key=lambda p: sum(_dist(p, q) for q in points))
 
 
 def parse_point(value):
@@ -90,30 +103,54 @@ def main(raw_dir):
     raw = Path(raw_dir)
     extracts = json.loads((raw / 'extracts.json').read_text())
     items = {}
-    for name in ['a.json', 'b.json']:
+    for name in ['a.json', 'b.json', 'c.json']:
+        if not (raw / name).exists():
+            continue
         for r in json.loads((raw / name).read_text())['results']['bindings']:
             q = r['item']['value'].rsplit('/', 1)[1]
             d = items.setdefault(q, {
                 'q': q, 'label': r['label']['value'], 'title': r['title']['value'],
-                'classes': set(), 'dates': set(), 'ends': set(), 'coord': None, 'loc': None,
+                'classes': set(), 'dates': set(), 'ends': set(), 'coord': None, 'locs': set(),
                 'links': int(r['links']['value']),
             })
-            d['classes'].add(r['class']['value'].rsplit('/', 1)[1])
+            if 'class' in r:
+                d['classes'].add(r['class']['value'].rsplit('/', 1)[1])
             d['dates'].add((r['date']['value'], int(r['prec']['value'])))
             if 'end' in r:
                 d['ends'].add(r['end']['value'])
             if 'coord' in r and not d['coord']:
                 d['coord'] = parse_point(r['coord']['value'])
-            if 'locCoord' in r and not d['loc']:
-                d['loc'] = parse_point(r['locCoord']['value'])
+            if 'locCoord' in r:
+                pt = parse_point(r['locCoord']['value'])
+                if pt:
+                    d['locs'].add(pt)
+
+    # 「〜の一部」の関係（座標のない大きな出来事は、中に含まれる出来事の位置から決める）
+    children = {}
+    if (raw / 'rel.json').exists():
+        for r in json.loads((raw / 'rel.json').read_text()):
+            if r['p']['value'].endswith('/P361'):
+                children.setdefault(r['o']['value'].rsplit('/', 1)[1], []).append(r['item']['value'].rsplit('/', 1)[1])
+
+    def own_point(d):
+        if d['coord']:
+            return d['coord']
+        if d['locs']:
+            return medoid(d['locs'])
+        return None
 
     out = []
     for d in items.values():
         if d['links'] < MIN_SITELINKS:
             continue
-        point = d['coord'] or d['loc']
+        point = own_point(d)
         if not point:
-            continue
+            kids = [own_point(items[c]) for c in children.get(d['q'], []) if c in items]
+            kids = [k for k in kids if k]
+            if not kids:
+                continue
+            point = medoid(set(kids))
+            d['coord'] = None
         # 年の精度が「10年単位」以上の日付だけ使う。最も精度の高いもののうち一番早い年
         dates = [(parse_year(v), p) for v, p in d['dates'] if p >= 8]
         if not dates:
@@ -129,9 +166,15 @@ def main(raw_dir):
             e = max(ends)
             if year < e <= MAX_YEAR and e - year <= 300:
                 end = e
-        cats = {CLASS_CAT.get(c, 'politics') for c in d['classes']}
+        classes = d['classes']
+        if not classes:  # 種類の分からない大きな出来事は、中に含まれる出来事の種類で決める
+            for c in children.get(d['q'], []):
+                if c in items:
+                    classes = classes | items[c]['classes']
+        cats = {CLASS_CAT.get(c, 'politics') for c in classes} or {'politics'}
         cat = next(c for c in CAT_PRIORITY if c in cats)
         ev = {
+            'q': d['q'],
             'y': year, 't': d['label'], 'la': point[0], 'ln': point[1], 'c': cat, 'i': d['links'],
             'd': clean_extract(extracts.get(d['title'], '')),
         }

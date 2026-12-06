@@ -12,13 +12,41 @@
   <header id="title">
     <h1>歴史の地球儀 <span id="total" class="muted"></span></h1>
     <div id="legend"></div>
+    <button id="story-open">ストーリーで学ぶ</button>
   </header>
+
+  <section id="story" hidden>
+    <div class="story-head">
+      <span id="story-title"></span>
+      <span id="story-count" class="muted"></span>
+      <button id="story-exit" aria-label="ストーリーを終わる">×</button>
+    </div>
+    <div id="story-year" class="muted"></div>
+    <h2 id="story-step-title"></h2>
+    <p id="story-text"></p>
+    <div class="story-nav">
+      <button id="story-prev">← 前へ</button>
+      <button id="story-next">次へ →</button>
+    </div>
+  </section>
+
+  <div id="story-picker" hidden>
+    <div class="picker-box">
+      <div class="picker-head">
+        <h2>ストーリーで学ぶ</h2>
+        <button id="story-picker-close" aria-label="閉じる">×</button>
+      </div>
+      <p class="muted">テーマを選ぶと、地球儀が出来事から出来事へ移動しながら「なぜ次にこれが起きたのか」を解説します。</p>
+      <div id="story-list"></div>
+    </div>
+  </div>
 
   <aside id="panel">
     <div class="panel-head">
       <div class="panel-title">いま見えている出来事</div>
       <div id="count" class="muted"></div>
-      <input id="search" type="search" placeholder="出来事を検索（例: 戦い、地震、条約）" />
+      <button id="person-exit" hidden>← 人物モードを終わる</button>
+      <input id="search" type="search" placeholder="出来事・人物を検索（例: 条約、ナポレオン）" />
     </div>
     <ul id="list"></ul>
   </aside>
@@ -28,6 +56,7 @@
     <div id="detail-meta" class="muted"></div>
     <h2 id="detail-title"></h2>
     <p id="detail-desc"></p>
+    <div id="detail-extra"></div>
     <div class="detail-links">
       <a id="detail-wiki" target="_blank" rel="noopener">Wikipedia で読む ↗</a>
       <a id="detail-youtube" target="_blank" rel="noopener">YouTube で探す ↗</a>
